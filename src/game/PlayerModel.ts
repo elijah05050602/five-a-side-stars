@@ -287,7 +287,8 @@ export class PlayerModel {
     // The controlled player's ring: thick and bright with a thin dark edge, pulsing gently, outside the team ring.
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.54, 0.78, 40), new THREE.MeshBasicMaterial({ color: P1_RING, transparent: true, opacity: 1, depthWrite: false }));
     const edge = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.82, 40), new THREE.MeshBasicMaterial({ color: 0x1b2a41, transparent: true, opacity: 0.85, depthWrite: false }));
-    edge.position.z = 0.004;
+    edge.position.z = -0.004; // under the bright ring (local +z is up), and drawn before it, or it hides the colour
+    edge.renderOrder = -0.5;
     this.ring.add(edge);
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.position.y = 0.02;

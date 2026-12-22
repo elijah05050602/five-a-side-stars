@@ -33,7 +33,10 @@ export function renderSetup(root: HTMLElement, router: Router, homeId?: string, 
   let cpu = generateOpponent(home.ageGroup, home.kit);
   let difficulty: Difficulty = settings.difficulty;
   let halfSeconds = mode === 'training' ? 90 : settings.halfLengthSeconds;
+  /** Two players with a team each. */
   let twoPlayer = false;
+  /** Two players together on your team. */
+  let coop = false;
   let weather: WeatherChoice = 'random';
   let help = settings.beginnerHelp;
   // League strength grows with the tiers, so there Starter is the only choice besides Normal.
@@ -67,7 +70,7 @@ export function renderSetup(root: HTMLElement, router: Router, homeId?: string, 
         ${info.blurb ? `<p class="mode-blurb">${esc(info.blurb)}</p>` : ''}
         <div class="vs ${solo || mode === 'tournament' ? 'vs-solo' : ''}">
           <div class="card vs-card">
-            <span class="muted">Your team</span>
+            <span class="muted">${coop ? 'Player 1 and Player 2' : 'Your team'}</span>
             <div class="row">${badgeSvg(home.badge, 64)}${kitChip(homeK.kit, 64)}</div>
             <h3>${esc(home.name)}</h3>
             <span class="chip chip-age">${home.ageGroup}</span>
@@ -88,8 +91,9 @@ export function renderSetup(root: HTMLElement, router: Router, homeId?: string, 
         </div>
         <div class="card options">
           ${hasKeyboard ? `<div class="field"><span>Players</span>
-            <div class="pills"><button class="pill ${!twoPlayer ? 'is-active' : ''}" data-players="1" ${pressed(!twoPlayer)}>1 player</button><button class="pill ${twoPlayer ? 'is-active' : ''}" data-players="2" ${pressed(twoPlayer)}>2 players, one keyboard</button></div>
-            ${twoPlayer ? `<p class="muted">Player 1: ${esc(controlsSentence('p1'))}.<br/>Player 2: ${esc(controlsSentence('p2'))}.<br/>Plug in two controllers and each player gets one. <button class="link-btn" data-nav="controls">Change controls</button></p>` : ''}
+            <div class="pills"><button class="pill ${!twoPlayer && !coop ? 'is-active' : ''}" data-players="1" ${pressed(!twoPlayer && !coop)}>1 player</button><button class="pill ${coop ? 'is-active' : ''}" data-players="team" ${pressed(coop)}>🤝 2 players, same team</button><button class="pill ${twoPlayer ? 'is-active' : ''}" data-players="2" ${pressed(twoPlayer)}>⚔️ 2 players, against each other</button></div>
+            ${coop ? `<p class="muted">${mode === 'shootout' ? 'Take turns: one of you takes the penalty and the other goes in goal, then you swap.' : 'Play together against the computer. Pass to each other! Player 1 has the yellow ring and Player 2 has the blue ring.'}</p>` : ''}
+            ${twoPlayer || coop ? `<p class="muted">Player 1: ${esc(controlsSentence('p1'))}.<br/>Player 2: ${esc(controlsSentence('p2'))}.<br/>Plug in two controllers and each player gets one. <button class="link-btn" data-nav="controls">Change controls</button></p>` : ''}
           </div>` : ''}
           ${mode === 'league' ? `<div class="field"><span>Tiers</span><ol class="tier-list">${TIERS.map((t) => `<li><strong>Tier ${t.tier}</strong> ${esc(t.name)}</li>`).join('')}</ol></div>` : ''}
           <div class="field"><span>Computer difficulty</span>
@@ -126,6 +130,7 @@ export function renderSetup(root: HTMLElement, router: Router, homeId?: string, 
     }));
     root.querySelectorAll<HTMLElement>('[data-players]').forEach((b) => b.addEventListener('click', () => {
       twoPlayer = b.dataset.players === '2';
+      coop = b.dataset.players === 'team';
       if (twoPlayer && mode === 'tournament' && opponentId === 'cpu') pickSecondTeam();
       render();
     }));
@@ -137,7 +142,7 @@ export function renderSetup(root: HTMLElement, router: Router, homeId?: string, 
       const awayTeam = opponentId === 'cpu' ? cpu : getTeam(opponentId) ?? cpu;
       if (mode === 'tournament') {
         if (cupInProgress() && !(await askConfirm({ tone: 'warn', title: 'Start a new cup?', body: 'The cup you are playing now will end.', yes: 'Start new cup', no: 'Keep my cup' }))) return;
-        const state = createTournament(home, difficulty, halfSeconds, twoPlayer, twoPlayer ? awayTeam : undefined);
+        const state = createTournament(home, difficulty, halfSeconds, twoPlayer, twoPlayer ? awayTeam : undefined, coop);
         setTournament(state);
         router.go({ name: 'tournament', state });
         return;
@@ -149,7 +154,7 @@ export function renderSetup(root: HTMLElement, router: Router, homeId?: string, 
         return;
       }
       const [h, a] = resolveKits(home, awayTeam);
-      router.startMatch({ home: h, away: a, difficulty, halfSeconds, twoPlayer, weather, mode: mode === 'training' ? 'training' : mode === 'shootout' ? 'shootout' : 'match' });
+      router.startMatch({ home: h, away: a, difficulty, halfSeconds, twoPlayer, coop, weather, mode: mode === 'training' ? 'training' : mode === 'shootout' ? 'shootout' : 'match' });
     });
     restoreFocus(root, focused);
   };

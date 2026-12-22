@@ -216,7 +216,8 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
       const on = sim.supersOn && side != null;
       superRows[i].hidden = !on;
       if (!on || side == null) return;
-      const ready = sim.superReady(side) ? sim.superFor(side) : null;
+      const who = (i === 0 ? sim.controlled : sim.controlled2) ?? undefined;
+      const ready = sim.superReady(side, who) ? sim.superFor(side, who) : null;
       superBars[i].style.width = `${Math.round(sim.superMeter[side] * 100)}%`;
       superRows[i].classList.toggle('is-ready', !!ready);
       const look = ready ? superLook(ready.kind, ready.p.info) : null;
@@ -348,7 +349,7 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
     const byId = new Map(everyone.map((p) => [p.id, p]));
     const benchNow = everyone.filter((p) => !c.plan.includes(p.id));
     const changes = c.plan.filter((id, i) => id !== onPitch[i].id).length;
-    const two = s.config.humanSide2 != null;
+    const two = s.config.humanSide2 != null && !s.coop; // on one team they share the bench
     const tile = (pl: Player, where: string, coming: '' | 'on' | 'off', gloves: boolean) => {
       const energy = Math.round(s.energyOf(pl.id) * 100);
       return `<button class="subs-player ${c.picked === pl.id ? 'is-picked' : ''} ${coming ? `is-${coming}` : ''}" data-swap="${esc(pl.id)}" data-swap-instant data-pick="${esc(pl.id)}" data-swap-label="${pl.number} ${esc(pl.name)}" aria-pressed="${c.picked === pl.id}"
@@ -444,9 +445,9 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
   /** Buttons on the pause card to open each human team's subs card. */
   const subsButtons = (s: MatchSim) => {
     if (mode !== 'match' || !cb.onSubs) return '';
-    const sides = [s.config.humanSide, s.config.humanSide2].filter((x): x is Side => x != null && s.canSub(x));
+    const sides = [s.config.humanSide, s.coop ? null : s.config.humanSide2].filter((x): x is Side => x != null && s.canSub(x));
     if (!sides.length) return '';
-    const two = s.config.humanSide2 != null;
+    const two = s.config.humanSide2 != null && !s.coop; // on one team they share the bench
     return `<div class="row">${sides.map((side) => `<button class="btn btn-ghost" data-subs="${side}">🔁 ${two ? `P${side === s.config.humanSide ? 1 : 2} subs` : 'Make a sub'}${s.pendingSubs[side].size ? ' (ready)' : ''}</button>`).join('')}</div>`;
   };
 
@@ -469,7 +470,7 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
             : mode === 'training'
               ? '<p class="muted">Collect the ball, run at goal and hold shoot to power up. Hard shots that fly in are worth 2 points.</p>'
               : s.config.humanSide2 != null
-                ? `<p class="muted"><strong>Player 1:</strong> ${esc(controlsSentence('p1'))}.<br/><strong>Player 2:</strong> ${esc(controlsSentence('p2'))}.</p>`
+                ? `<p class="muted">${s.coop ? 'You are on the same team, so pass to each other!<br/>' : ''}<strong>Player 1:</strong> ${esc(controlsSentence('p1'))}.<br/><strong>Player 2:</strong> ${esc(controlsSentence('p2'))}.</p>`
                 : touch
                   ? '<p class="muted">Drag the stick to run, hold Shoot to power up, then let go. The orange ring marks your player.</p>'
                   : `<p class="muted">${esc(controlsSentence('solo'))}. Hold shoot to power up, then let go. A controller works too. The orange ring and arrow mark your player; the small rings show each team's colour.</p>`}
@@ -641,11 +642,12 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
           lastTaking = so.taking;
           const human = s.isHuman(so.taking);
           const humanKeeper = s.isHuman((1 - so.taking) as 0 | 1);
-          tip.textContent = s.phase === 'setpiece' ? (human ? `${s.teams[so.taking].short} to take: hold shoot, aim, release!` : humanKeeper ? 'You are in goal: push left or right to dive!' : `${s.teams[so.taking].short} to take…`) : '';
+          const up = s.coop ? (s.controlled2 ? 'Player 2' : 'Player 1') : null; // two on one team take turns
+          tip.textContent = s.phase === 'setpiece' ? (human ? `${up ?? s.teams[so.taking].short} to take: hold shoot, aim, release!` : humanKeeper ? `${up ? `${up} is` : 'You are'} in goal: push left or right to dive!` : `${s.teams[so.taking].short} to take…`) : '';
         }
       }
       if (s.controlled) {
-        playerLabel.textContent = `#${s.controlled.info.number} ${s.controlled.info.name}`;
+        playerLabel.textContent = `${s.coop ? 'P1 · ' : ''}#${s.controlled.info.number} ${s.controlled.info.name}`;
         playerBox.style.display = '';
         barStamina.style.width = `${Math.round(s.controlled.stamina * 100)}%`;
         // One power bar: red while a shot is powered up, blue while a pass is.

@@ -28,7 +28,10 @@ export interface StartOptions {
   away: Team;
   difficulty: Difficulty;
   halfSeconds: number;
+  /** Two players against each other: player 2 is the away side. */
   twoPlayer?: boolean;
+  /** Two players together on the home side, against the computer. */
+  coop?: boolean;
   mode?: SimMode;
   tournament?: TournamentState;
   /** League match: the result feeds the saved league table. */

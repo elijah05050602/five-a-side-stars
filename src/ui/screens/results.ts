@@ -197,7 +197,7 @@ export function renderResults(root: HTMLElement, router: Router, r: MatchResult,
   root.querySelector('#r-cup')?.addEventListener('click', () => {
     if (tournament!.needsShootout) {
       const f = currentFixture(tournament!)!;
-      router.startMatch({ home: f.home, away: f.away, difficulty: tournament!.difficulty, halfSeconds: 60, twoPlayer: tournament!.twoPlayer, mode: 'shootout', tournament });
+      router.startMatch({ home: f.home, away: f.away, difficulty: tournament!.difficulty, halfSeconds: 60, twoPlayer: tournament!.twoPlayer, coop: tournament!.coop, mode: 'shootout', tournament });
     } else router.go({ name: 'tournament', state: tournament! });
   });
   root.querySelector('#r-pens')?.addEventListener('click', () => router.startMatch(summary.shootout!));

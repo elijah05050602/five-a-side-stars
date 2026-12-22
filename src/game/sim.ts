@@ -277,7 +277,7 @@ export interface SimConfig {
   halfSeconds: number;
   /** Which side player 1 controls; null = watch the computer play itself. */
   humanSide: Side | null;
-  /** Second player on the same keyboard, if any. */
+  /** Second player on the same keyboard, if any: on the other side, or on player 1's side to play together against the computer. */
   humanSide2?: Side | null;
   /** match (default), a penalty shoot-out, target practice against a lone keeper, or the first-time tutorial. */
   mode?: 'match' | 'shootout' | 'training' | 'tutorial';
@@ -302,6 +302,12 @@ export interface Shootout {
   timer: number;
   kicked: boolean;
 }
+
+/**
+ * Who is holding the controls: each side has a seat, and seat 2 is player 2 when both players are on the
+ * same team (see MatchSim.partner).
+ */
+type Seat = Side | 2;
 
 export const IDLE_INPUT: InputState = { moveX: 0, moveZ: 0, shoot: false, shootHeld: false, pass: false, passHeld: false, lob: false, sprint: false, switchPlayer: false, pause: false, trick: false, subs: false };
 
@@ -436,17 +442,21 @@ export class MatchSim {
   kickoffSide: Side = 0;
   /** The player each side's human is controlling (null for computer sides). */
   controlledBy: [SimPlayer | null, SimPlayer | null] = [null, null];
+  /** Two players on one team: the player that player 2 is controlling (never the same one as player 1). */
+  partner: SimPlayer | null = null;
+  /** Two players on one team: whose turn it is to take a set piece that neither was standing over. */
+  private restartTurn: 0 | 1 = 0;
   events: SimEvent[] = [];
-  private switchHolds: [number, number] = [0, 0];
+  private switchHolds: [number, number, number] = [0, 0, 0];
   /** The length of the step being run, for the helpers that change things at a rate (steering, the switch hold). */
   private stepDt = 1 / 60;
   /**
    * A newly picked player whose human has not touched the stick yet runs for them (presses the ball,
    * gets back), so a turnover never leaves the new defender standing still waiting for input.
    */
-  private assist: [boolean, boolean] = [false, false];
+  private assist: [boolean, boolean, boolean] = [false, false, false];
   /** The team-mate a human's held pass would go to: they stop and wait for it. */
-  private passLook: [SimPlayer | null, SimPlayer | null] = [null, null];
+  private passLook: [SimPlayer | null, SimPlayer | null, SimPlayer | null] = [null, null, null];
   /** Which side had the ball last frame, to spot the moment the other team wins it. */
   private lastOwnerSide: Side | null = null;
   setPiece: SetPiece | null = null;
@@ -562,8 +572,16 @@ export class MatchSim {
     this.setPiece = { kind: 'penalty', side, taker, spot, timer: 0, wait: 0, stand: v(taker.pos.x, taker.pos.z), face: taker.facing, placed: true, targets: new Map() };
     this.phase = 'setpiece';
     this.controlledBy = [null, null];
-    if (this.isHuman(side)) this.controlledBy[side] = taker;
-    if (this.isHuman((1 - side) as Side)) this.controlledBy[(1 - side) as Side] = keeper;
+    this.partner = null;
+    if (this.coop) {
+      // Two on one team take turns: one takes the penalty, the other goes in goal for the reply, then they swap.
+      const yours = this.isHuman(side);
+      const n = so.results[side].length + (yours ? 0 : 1);
+      this.setSeat(n % 2 ? 2 : this.config.humanSide!, yours ? taker : keeper);
+    } else {
+      if (this.isHuman(side)) this.controlledBy[side] = taker;
+      if (this.isHuman((1 - side) as Side)) this.controlledBy[(1 - side) as Side] = keeper;
+    }
     this.events.push({ type: 'whistle' });
   }
 
@@ -604,7 +622,22 @@ export class MatchSim {
   isHuman(side: Side): boolean { return this.config.humanSide === side || this.config.humanSide2 === side; }
   /** Player 1's controlled player (what the main HUD shows). */
   get controlled(): SimPlayer | null { return this.config.humanSide === null ? null : this.controlledBy[this.config.humanSide]; }
-  get controlled2(): SimPlayer | null { return this.config.humanSide2 == null ? null : this.controlledBy[this.config.humanSide2]; }
+  get controlled2(): SimPlayer | null { return this.config.humanSide2 == null ? null : this.coop ? this.partner : this.controlledBy[this.config.humanSide2]; }
+  /** Two players on the same team, against the computer. */
+  get coop(): boolean { return this.config.humanSide2 != null && this.config.humanSide2 === this.config.humanSide; }
+  /** A person is controlling this player. */
+  private steered(p: SimPlayer): boolean { return this.controlledBy[p.side] === p || this.partner === p; }
+  private seatOf(p: SimPlayer): Seat { return this.partner === p ? 2 : p.side; }
+  private setSeat(seat: Seat, p: SimPlayer | null): void {
+    if (seat === 2) this.partner = p; else this.controlledBy[seat] = p;
+  }
+  /** Each seat's input this step (null for a side the computer plays). */
+  private seatInputs(input: InputState, input2?: InputState): [InputState | null, InputState | null, InputState | null] {
+    const inputs: [InputState | null, InputState | null, InputState | null] = [null, null, null];
+    if (this.config.humanSide !== null) inputs[this.config.humanSide] = input;
+    if (this.config.humanSide2 != null) inputs[this.coop ? 2 : this.config.humanSide2] = input2 ?? IDLE_INPUT;
+    return inputs;
+  }
   /** Each side's players, listed once (nobody changes sides); the AI asks for them many times a step. Do not modify. */
   private readonly sides: [SimPlayer[], SimPlayer[]] = [[], []];
   teamOf(side: Side): SimPlayer[] { return this.sides[side]; }
@@ -668,6 +701,7 @@ export class MatchSim {
       const human = this.teamOf(hs);
       const owner = this.ball.owner as SimPlayer | null;
       this.controlledBy[hs] = owner && owner.side === hs ? owner : this.forwards(human)[0] ?? human[0];
+      if (this.coop) this.partner = this.forwards(human).find((p) => p !== this.controlledBy[hs]) ?? null;
     }
     this.events.push({ type: 'kickoff', side });
   }
@@ -884,10 +918,9 @@ export class MatchSim {
       else { this.phase = 'fulltime'; this.events.push({ type: 'fulltime' }); }
       return;
     }
-    const inputs: [InputState | null, InputState | null] = [null, null];
-    if (this.config.humanSide !== null) inputs[this.config.humanSide] = input;
-    if (this.config.humanSide2 != null) inputs[this.config.humanSide2] = input2 ?? IDLE_INPUT;
-    for (const hs of [0, 1] as Side[]) if (inputs[hs]) this.updateControlledSelection(inputs[hs]!, hs);
+    const inputs = this.seatInputs(input, input2);
+    if (this.coop) this.updatePairSelection(this.config.humanSide!, input, inputs[2]!);
+    else for (const hs of [0, 1] as Side[]) if (inputs[hs]) this.updateControlledSelection(inputs[hs]!, hs);
     const eventsBefore = this.events.length;
     if (this.supersOn) this.safely(() => {
       if (this.superPending) {
@@ -897,7 +930,12 @@ export class MatchSim {
         else this.superMeter[s.side] = 1; // the whistle went first: keep it for later
       }
       // With a full meter, the trick button calls the super instead.
-      for (const hs of [0, 1] as Side[]) if (inputs[hs]?.trick && this.callSuper(hs)) inputs[hs] = { ...inputs[hs]!, trick: false };
+      for (const seat of [0, 1, 2] as Seat[]) {
+        const inp = inputs[seat];
+        if (!inp?.trick) continue;
+        const called = seat === 2 ? this.callSuper(this.config.humanSide!, this.partner) : this.callSuper(seat);
+        if (called) inputs[seat] = { ...inp, trick: false };
+      }
       this.cpuSupers();
     });
     for (const p of this.players) {
@@ -906,7 +944,7 @@ export class MatchSim {
       p.touchTimer = Math.max(0, p.touchTimer - dt);
       p.stunAnim = Math.max(0, p.stunAnim - dt * 1.5);
       p.holdTime = this.ball.owner === p ? p.holdTime + dt : 0;
-      if (this.controlledBy[p.side] !== p) p.stamina = Math.min(1, p.stamina + dt / 4);
+      if (!this.steered(p)) p.stamina = Math.min(1, p.stamina + dt / 4);
       p.kickAnim = Math.max(0, p.kickAnim - dt * 4);
       this.tickMove(p, dt);
       this.tickDive(p, dt);
@@ -924,8 +962,8 @@ export class MatchSim {
         this.keeperAutoLob(p);
         continue;
       }
-      const inp = inputs[p.side];
-      if (inp && this.controlledBy[p.side] === p && !this.assisting(p, inp)) this.driveHuman(p, inp, dt);
+      const inp = inputs[this.seatOf(p)];
+      if (inp && this.steered(p) && !this.assisting(p, inp)) this.driveHuman(p, inp, dt);
       else this.driveAI(p, dt);
     }
     this.integratePlayers(dt);
@@ -961,11 +999,11 @@ export class MatchSim {
     }
   }
 
-  /** The super a side would do right now, and who does it; null when there is nothing to do. */
-  superFor(side: Side): { p: SimPlayer; kind: SuperKind } | null {
+  /** The super a side would do right now, and who does it; null when there is nothing to do. `who` is the player its human controls. */
+  superFor(side: Side, who: SimPlayer | null = this.controlledBy[side]): { p: SimPlayer; kind: SuperKind } | null {
     if (!this.supersOn || this.phase !== 'play' || this.superPending) return null;
     const o = this.ball.owner;
-    const p = this.controlledBy[side] ?? (o && o.side === side ? o : this.nearestOutfield(this.teamOf(side), this.ball.pos));
+    const p = who ?? (o && o.side === side ? o : this.nearestOutfield(this.teamOf(side), this.ball.pos));
     if (!p) return null;
     if (o === p) {
       const byPosition: Record<Position, SuperKind> = { ATT: 'rocket', WING: 'turbo', MID: 'magic', DEF: 'bulldozer', GK: 'magic' };
@@ -979,12 +1017,12 @@ export class MatchSim {
     return !o && !p.isKeeper ? { p, kind: 'turbo' } : null;
   }
 
-  superReady(side: Side): boolean { return this.superMeter[side] >= 1 && this.superFor(side) !== null; }
+  superReady(side: Side, who: SimPlayer | null = this.controlledBy[side]): boolean { return this.superMeter[side] >= 1 && this.superFor(side, who) !== null; }
 
   /** Spend a full meter on a super. It plays out next step. */
-  private callSuper(side: Side): boolean {
+  private callSuper(side: Side, who: SimPlayer | null = this.controlledBy[side]): boolean {
     if (this.superMeter[side] < 1) return false;
-    const s = this.superFor(side);
+    const s = this.superFor(side, who);
     if (!s) return false;
     this.superMeter[side] = 0;
     this.superPending = { ...s, side };
@@ -1118,9 +1156,7 @@ export class MatchSim {
   private stepShootout(dt: number, input: InputState, input2?: InputState): void {
     const so = this.shootout!;
     so.timer += dt;
-    const inputs: [InputState | null, InputState | null] = [null, null];
-    if (this.config.humanSide !== null) inputs[this.config.humanSide] = input;
-    if (this.config.humanSide2 != null) inputs[this.config.humanSide2] = input2 ?? IDLE_INPUT;
+    const inputs = this.seatInputs(input, input2);
     if (this.phase === 'setpiece' && this.setPiece) {
       this.setPiece.timer += dt;
       if (this.ball.owner !== this.setPiece.taker && this.setPiece.timer < 8) { this.ball.owner = this.setPiece.taker; this.ball.pos = v(this.setPiece.spot.x, this.setPiece.spot.z); this.ball.vel = v(); }
@@ -1134,11 +1170,11 @@ export class MatchSim {
       this.tickMove(p, dt);
       this.tickDive(p, dt);
       if (this.keeperCommitted(p)) continue;
-      const inp = inputs[p.side];
+      const inp = inputs[this.seatOf(p)];
       const keeper = p.isKeeper && p.side === defending;
       const taker = this.setPiece?.taker === p || (so.kicked && this.ball.lastKick === p);
       if (!keeper && !taker) { this.steer(p, v(), 30); continue; }
-      if (inp && this.controlledBy[p.side] === p) {
+      if (inp && this.steered(p)) {
         if (keeper) this.driveHumanKeeper(p, inp);
         else this.driveHuman(p, inp, dt);
       } else if (keeper) this.driveKeeper(p, dt);
@@ -1249,13 +1285,75 @@ export class MatchSim {
     this.select(side, best);
   }
 
+  /**
+   * Two players on one team. Whoever is on the ball is always controlled by somebody, and neither player is
+   * ever moved onto the other's. When a computer team-mate gets the ball or is the closest to it, only one of
+   * the two changes over: whoever passed it, or else the one further from the play. The other keeps their player.
+   */
+  private updatePairSelection(side: Side, input: InputState, input2: InputState): void {
+    const b = this.ball;
+    const seats: [Seat, InputState][] = [[side, input], [2, input2]];
+    const playerIn = (seat: Seat) => (seat === 2 ? this.partner : this.controlledBy[seat]);
+    const ahead = v(b.pos.x + b.vel.x * 0.4, b.pos.z + b.vel.z * 0.4);
+    const outfield = this.teamOf(side).filter((p) => !p.isKeeper);
+    const free = () => outfield.filter((p) => !this.steered(p) && p !== b.thrower);
+    const ours = b.owner !== null && b.owner.side === side;
+    const turnover = b.owner !== null && !ours && this.lastOwnerSide === side;
+    const restart = this.phase === 'setpiece' && this.setPiece?.side === side ? this.setPiece : null;
+
+    if (turnover) this.switchHolds[side] = this.switchHolds[2] = 0;
+    for (const [seat, inp] of seats) {
+      this.switchHolds[seat] = Math.max(0, this.switchHolds[seat] - this.stepDt);
+      const p = playerIn(seat);
+      if (p && (p === b.owner || p === restart?.taker)) continue; // on the ball: stay with it
+      if (inp.switchPlayer) {
+        const next = this.nearest(free(), b.pos);
+        if (next) { this.select(seat, next); this.switchHolds[seat] = 2.5; }
+      } else if (!p || p.isKeeper || p === b.thrower) {
+        // The keeper has let go of the ball, or the thrower may not touch it again: take over a team-mate.
+        const next = p && p === b.thrower && b.receiver && !this.steered(b.receiver) ? b.receiver : this.nearest(free(), ahead);
+        if (next) { this.select(seat, next); this.switchHolds[seat] = 0; }
+      }
+    }
+    if (restart) { this.giveRestart(restart.taker); return; }
+
+    // The team-mate one of them should be playing as: whoever has the ball, or whoever is closest to it.
+    let want: SimPlayer | null = b.owner;
+    if (!ours) {
+      const pool = outfield.filter((p) => p !== b.thrower);
+      const fresh = turnover ? pool.filter((p) => p.stunAnim <= 0.2 && p.kickCooldown <= 0) : pool;
+      const gap = (p: SimPlayer) => dist(p.pos, ahead) - (this.steered(p) ? 0.8 : 0); // favours the players they have now
+      want = (fresh.length ? fresh : pool).reduce<SimPlayer | null>((a, p) => (!a || gap(p) < gap(a) ? p : a), null);
+    }
+    if (!want || this.steered(want)) return;
+    const unheld = seats.map(([seat]) => seat).filter((seat) => this.switchHolds[seat] <= 0);
+    if (!unheld.length && !ours) return;
+    const movers = unheld.length ? unheld : seats.map(([seat]) => seat);
+    const tackled = (seat: Seat) => turnover && (playerIn(seat)?.stunAnim ?? 0) > 0.2;
+    const away = (seat: Seat) => { const p = playerIn(seat); return p ? dist(p.pos, ahead) : Infinity; };
+    const mover = movers.find(tackled) ?? movers.find((seat) => playerIn(seat) !== null && playerIn(seat) === b.lastKick)
+      ?? movers.reduce((a, seat) => (away(seat) > away(a) ? seat : a));
+    this.select(mover, want);
+    this.switchHolds[mover] = 0;
+  }
+
+  /** The human side's set-piece taker. Two on one team take turns, unless one of them is already playing as the taker. */
+  private giveRestart(taker: SimPlayer): void {
+    const side = taker.side;
+    if (!this.isHuman(side)) return;
+    if (!this.coop) { this.controlledBy[side] = taker; return; }
+    if (this.steered(taker)) return;
+    this.setSeat(this.restartTurn === 0 ? side : 2, taker);
+    this.restartTurn = this.restartTurn === 0 ? 1 : 0;
+  }
+
   /** Hands the human a new player; if it is a different one, the computer keeps them moving until the stick is touched. */
-  private select(side: Side, p: SimPlayer | null): void {
-    if (p && p !== this.controlledBy[side]) {
+  private select(side: Seat, p: SimPlayer | null): void {
+    if (p && p !== (side === 2 ? this.partner : this.controlledBy[side])) {
       this.assist[side] = true;
       p.think = 0; // decide where to run straight away, not on a stale plan
     }
-    this.controlledBy[side] = p;
+    this.setSeat(side, p);
   }
 
   /** The keeper's box: the D drawn round their own goal. */
@@ -1347,7 +1445,7 @@ export class MatchSim {
 
   /** The human has not steered their newly picked player yet, so the computer runs them meanwhile. */
   private assisting(p: SimPlayer, input: InputState): boolean {
-    const side = p.side;
+    const side = this.seatOf(p);
     if (!this.assist[side]) return false;
     if (this.ball.owner === p || this.phase !== 'play' || Math.hypot(input.moveX, input.moveZ) > 0.15) {
       this.assist[side] = false;
@@ -1406,14 +1504,14 @@ export class MatchSim {
         p.passCharge = clamp((p.passHeld - PASS_TAP) / PASS_FILL, 0, 1);
         // The team-mate it would go to sees it coming and waits for it.
         const look = l > 0.05 ? norm(want) : v(Math.cos(p.facing), Math.sin(p.facing));
-        this.passLook[p.side] = this.passReceiver(p, look, this.length * (0.12 + 0.48 * p.passCharge), this.passHelp().cone);
+        this.passLook[this.seatOf(p)] = this.passReceiver(p, look, this.length * (0.12 + 0.48 * p.passCharge), this.passHelp().cone);
       } else if (p.passHeld > 0 || input.pass) {
         passNow = true;
         p.passPower = p.passHeld > PASS_TAP ? p.passCharge : null;
         p.passHeld = 0;
         p.passCharge = 0;
       }
-      if (!input.passHeld || input.shootHeld) this.passLook[p.side] = null;
+      if (!input.passHeld || input.shootHeld) this.passLook[this.seatOf(p)] = null;
       if (input.shootHeld) {
         p.charge = Math.min(1, p.charge + _dt / 0.7);
         p.passHeld = 0;
@@ -1439,7 +1537,7 @@ export class MatchSim {
       p.queued = null;
       p.passHeld = 0;
       p.passCharge = 0;
-      this.passLook[p.side] = null;
+      this.passLook[this.seatOf(p)] = null;
     }
   }
 
@@ -1573,7 +1671,7 @@ export class MatchSim {
     }
 
     if (p.runTime > 0) { p.runTime -= dt; if (p.runTime <= 0) p.runTime = -4; } else p.runTime = Math.min(0, p.runTime + dt);
-    if (!isCpuTeam && teamHasBall && this.passLook[p.side] === p) {
+    if (!isCpuTeam && teamHasBall && this.passLook.includes(p)) {
       // The human is lining up a pass to us: stop and wait for it.
       this.steer(p, v(), 14);
       return;
@@ -1659,7 +1757,7 @@ export class MatchSim {
     const field = opps.filter((o) => !o.isKeeper);
     const presser = this.nearest(field, carrier.pos);
     const pressed = presser !== null && dist(presser.pos, carrier.pos) < 2.2 * s;
-    const helpers = mates.filter((m) => m !== carrier && !m.isKeeper && m !== this.controlledBy[p.side]);
+    const helpers = mates.filter((m) => m !== carrier && !m.isKeeper && !this.steered(m));
     if (presser && pressed && this.nearest(helpers, carrier.pos) === p) {
       // Come short at an angle, on our side of the carrier and away from the defender.
       const away = norm(v(carrier.pos.x - presser.pos.x, carrier.pos.z - presser.pos.z));
@@ -1695,7 +1793,7 @@ export class MatchSim {
       }
       // Team-mates count where they are heading; the carrier where they are.
       for (const m of others) {
-        const md = dist(m === carrier || m === this.controlledBy[p.side] ? m.pos : m.aiTarget, c);
+        const md = dist(m === carrier || this.steered(m) ? m.pos : m.aiTarget, c);
         if (md < spacing) sc -= (spacing - md) * 1.5;
       }
       const ahead = (c.x - carrier.pos.x) * carrier.runDir.x + (c.z - carrier.pos.z) * carrier.runDir.z;
@@ -1724,11 +1822,11 @@ export class MatchSim {
    * outfield players share out the attackers in our half, one each, nearest first. Null when nobody needs marking.
    */
   private markFor(p: SimPlayer, carrier: SimPlayer): SimPlayer | null {
-    const human = this.controlledBy[p.side];
+    const human = this.nearest(this.teamOf(p.side).filter((m) => this.steered(m)), carrier.pos);
     if (!human || dist(human.pos, carrier.pos) > 3.5) return null;
     const own = this.ownGoalX(p.side);
     const free = this.teamOf(carrier.side).filter((o) => o !== carrier && !o.isKeeper && Math.abs(o.pos.x - own) < this.length * 0.55);
-    const markers = this.teamOf(p.side).filter((m) => m !== human && !m.isKeeper);
+    const markers = this.teamOf(p.side).filter((m) => !this.steered(m) && !m.isKeeper);
     const pairs: [SimPlayer, SimPlayer, number][] = [];
     for (const m of markers) for (const o of free) pairs.push([m, o, dist(m.pos, o.pos)]);
     pairs.sort((a, c) => a[2] - c[2]);
@@ -2148,7 +2246,7 @@ export class MatchSim {
       p.pos.x = clamp(p.pos.x, -L - extra, L + extra);
       p.pos.z = clamp(p.pos.z, -W, W);
       // Only a set-piece taker, a keeper or the player the human steers may stand over a line; anyone else is eased back to it.
-      if (out > 0.2 && !p.isKeeper && p !== this.setPiece?.taker && this.controlledBy[p.side] !== p) {
+      if (out > 0.2 && !p.isKeeper && p !== this.setPiece?.taker && !this.steered(p)) {
         const ease = 3 * dt, lx = this.length / 2 + 0.2, lz = this.width / 2 + 0.2;
         if (Math.abs(p.pos.x) > lx) p.pos.x -= Math.sign(p.pos.x) * Math.min(Math.abs(p.pos.x) - lx, ease);
         if (Math.abs(p.pos.z) > lz) p.pos.z -= Math.sign(p.pos.z) * Math.min(Math.abs(p.pos.z) - lz, ease);
@@ -2638,7 +2736,7 @@ export class MatchSim {
     }
     this.setPiece = { kind: penalty ? 'penalty' : 'freekick', side, taker, spot, timer: 0, wait: 0, stand: v(taker.pos.x, taker.pos.z), face: taker.facing, placed: true, targets };
     this.phase = 'setpiece';
-    if (this.isHuman(side)) this.controlledBy[side] = taker;
+    this.giveRestart(taker);
     this.events.push({ type: 'foul', side: offender.side, player: offender.info, kind: penalty ? 'penalty' : 'freekick' });
   }
 
@@ -2728,7 +2826,7 @@ export class MatchSim {
     this.ball.thrower = null;
     this.setPiece = { kind, side, taker, spot, timer: 0, wait: 0.9, stand, face, placed: false, targets };
     this.phase = 'setpiece';
-    if (this.isHuman(side)) this.controlledBy[side] = taker;
+    this.giveRestart(taker);
     this.events.push({ type: 'restart', kind, side });
     this.cpuSubs();
   }
