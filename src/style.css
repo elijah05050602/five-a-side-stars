@@ -1162,3 +1162,15 @@ kbd { font-family: var(--font); font-weight: 700; font-size: 12px; background: v
 .cab-item.is-star small { color: var(--navy); font-weight: 800; }
 .cab-emoji { font-size: 30px; }
 .cab-empty { margin: 0; padding: 6px 0; border-bottom: 6px solid #e2d3c0; }
+
+/* Daily challenge: a strip on the lobby under Quick Match, a line on the results, and its own part of the album */
+.daily { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; cursor: pointer; font-family: var(--font); color: var(--navy); border: 3px solid var(--navy); border-radius: 22px; padding: 10px 14px; background: linear-gradient(135deg, #fff 0, #fff3c4 100%); box-shadow: var(--drop-lg); transition: transform 0.1s ease, box-shadow 0.1s ease; }
+.daily.is-done { background: linear-gradient(135deg, #fff 0, #d9fbe7 100%); }
+@media (hover: hover) { .daily:hover { transform: translateY(-3px); } }
+.daily:active { transform: translateY(5px); box-shadow: 0 1px 0 var(--navy); }
+.daily-go { flex: none; background: var(--navy); color: var(--yellow); border-radius: 999px; padding: 8px 16px; font-weight: 700; font-size: 15px; white-space: nowrap; }
+.daily-far { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
+.daily-far .mini-bar { width: 120px; margin-top: 0; }
+.daily-note p { margin: 0; }
+.daily-note .daily-far { margin-left: 6px; }
+.album-part { text-align: center; margin: 18px 0 0; color: var(--white); text-shadow: 0 3px 0 var(--navy); }

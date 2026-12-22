@@ -1,13 +1,14 @@
 import { getCareer, getLeague, getTeam, saveTeam, setCareer, setLeague, setTournament } from '../../data/storage';
 import { applyCareerMatch, applyCupMatch, applyPlayoffMatch, careerPlayoff, cupResultNote, careerAge, careerStar, playerOfTheMatch, seasonName, type CareerMatchSummary, type GrowthEvent, type StarMilestone } from '../../game/career';
 import type { MatchResult } from '../../game/MatchScene';
-import { getProgress, recordCareer, type Sticker } from '../../data/progress';
+import { getProgress, recordCareer, recordDaily, type DailyNote, type Sticker } from '../../data/progress';
 import { applyLeagueResult, roundJobs, tierInfo, yourPosition } from '../../game/league';
 import { applyResult, cupAheadRequest, currentFixture, type TournamentState } from '../../game/tournament';
 import { inBackground, type CupAhead, type SimOutcome } from '../../game/background';
 import { cupTrophy, finalTrophy, leagueTrophy, playoffTrophy, type TrophyWin } from '../../game/trophy';
 import { aroundTheLeague, matchReport, type MatchReport } from '../../game/news';
 import { reportHtml } from './newsParts';
+import { dailyNoteHtml } from './dailyParts';
 import { goalText } from '../../game/seasonGoals';
 import { esc } from '../hud';
 import { badgeSvg } from '../kitPreview';
@@ -32,6 +33,8 @@ export interface ResultSummary {
   /** Season goals done in this match, and whether that made a clean sweep. */
   goals?: { emoji: string; text: string }[];
   sweep?: boolean;
+  /** How this moved today's challenge on, if it counted towards it. */
+  daily?: DailyNote;
   /** A drawn play-off: the shoot-out to play next. */
   shootout?: StartOptions;
 }
@@ -135,6 +138,9 @@ export function finishMatch(r: MatchResult, o: StartOptions, stickers: Sticker[]
       summary.tableNote = `${tierInfo(ls.tier).name} · round ${Math.min(ls.round, ls.rounds.length)} of ${ls.rounds.length} played · you are ${ordinal(yourPosition(ls, you))}`;
     }
   }
+  const daily = recordDaily(r);
+  if (daily.note) summary.daily = daily.note;
+  summary.stickers.push(...daily.stickers);
   return { name: 'results', result: r, summary, tournament: o.tournament, league: o.league, career: o.career };
 }
 
@@ -176,6 +182,7 @@ export function renderResults(root: HTMLElement, router: Router, r: MatchResult,
         ${starNote}
         ${summary.goals?.length ? `<div class="star-note goals-note"><h3>🎯 Season goal${summary.goals.length === 1 ? '' : 's'} done!</h3><ul class="plain-list">${summary.goals.map((g) => `<li>${g.emoji} ${esc(g.text)} <span class="muted">(+1 point)</span></li>`).join('')}</ul>${summary.sweep ? '<p><strong>🧹 Clean sweep!</strong> All three goals done this season.</p>' : ''}</div>` : ''}
         ${growthNote}
+        ${summary.daily ? dailyNoteHtml(summary.daily) : ''}
         ${stickerBanner(stickers)}
         <div class="row">
           ${summary.shootout ? '<button class="btn btn-primary btn-big" id="r-pens">🥅 Penalty shoot-out!</button>' : tournament ? `<button class="btn btn-primary btn-big" id="r-cup">${tournament.needsShootout ? '🥅 Penalty shoot-out!' : '🏆 Back to the cup'}</button>` : league ? '<button class="btn btn-primary btn-big" id="r-league">📋 Back to the league</button>' : career ? '<button class="btn btn-primary btn-big" id="r-career">🌱 Back to the career</button>' : `<button class="btn btn-primary btn-big" id="r-again">Play again</button>`}

@@ -146,6 +146,28 @@ test('full time works from the keyboard and the results follow', async ({ page }
   expect(errors).toEqual([]);
 });
 
+test("today's challenge starts from the lobby, and doing it wins its sticker", async ({ page }) => {
+  const errors: string[] = [];
+  // 20 January 2027 is a "Play 2 matches" day.
+  await page.clock.setFixedTime(new Date('2027-01-20T12:00:00'));
+  await toLobby(page, errors);
+  await expect(page.locator('#m-daily')).toContainText('0 of 2');
+  for (const n of [1, 2]) {
+    await page.locator('#m-daily').click();
+    await page.locator('#s-go').click();
+    await expect.poll(() => page.evaluate(() => !!(window as DebugWindow).__match)).toBe(true);
+    await page.evaluate(() => { const s = (window as DebugWindow).__match!.sim; s.phase = 'play'; s.half = 2; s.clock = s.config.halfSeconds * 2 - 0.2; });
+    await expect(page.locator('#overlay:not([hidden]) h2')).toHaveText('Full time!');
+    await page.locator('#ov-finish').click();
+    await expect(page.locator('.daily-note')).toContainText(n === 1 ? '1 of 2' : 'Daily challenge done!');
+    await page.locator('#r-menu').click();
+  }
+  await expect(page.locator('#m-daily')).toContainText('Done!');
+  await page.locator('#m-daily').click();
+  await expect(page.locator('.sticker.is-got', { hasText: 'Keep Going' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('a super skill plays its cutscene, then the match carries on', async ({ page }) => {
   const errors: string[] = [];
   await toLobby(page, errors);

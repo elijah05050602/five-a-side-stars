@@ -38,6 +38,7 @@ npm run typecheck && npm run lint && npm test && npm run build && npm run e2e
   `confirm()` and `alert()`, which lint rejects.
 - `src/data/`: the save (`storage.ts`), defaults, the name filter (`wordFilter.ts`), progress
   and stickers.
+- `src/data/daily.ts`: the daily challenges, picked from the device's date. `recordDaily()` in `progress.ts` moves today's on (called from `finishMatch()`), and `src/ui/screens/dailyParts.ts` draws it. Each challenge's id is also its sticker's id, so never rename one.
 - `tools/`: the player model builder, the audio tools and the service worker plugin.
 
 ## Rules

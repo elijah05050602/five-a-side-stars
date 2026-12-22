@@ -2,6 +2,7 @@ import type { MatchResult } from '../game/MatchScene';
 import { loadSave, persist } from './storage';
 import type { AgeGroup } from './types';
 import type { SeasonRecord } from '../game/league';
+import { DAILIES, moveDaily, type DailyDef, type DailyState } from './daily';
 import { SEASON_AWARD_IDS, awardsFor, type SeasonAwardId } from '../game/seasonAwards';
 
 /** Everything the sticker album and unlockables are built from. Lives in the save file. */
@@ -19,10 +20,12 @@ export interface Progress {
   stickers: string[];
   /** How many times a sticker that can be won again (a tier title) has been won, by sticker id. */
   counts: Record<string, number>;
+  /** The daily challenge last played, and how far along it is. */
+  daily: DailyState | null;
 }
 
 export function freshProgress(): Progress {
-  return { played: 0, won: 0, drawn: 0, lost: 0, goalsFor: 0, goalsAgainst: 0, trophies: 0, shootoutsWon: 0, trainingBest: 0, agesPlayed: [], stickers: [], counts: {} };
+  return { played: 0, won: 0, drawn: 0, lost: 0, goalsFor: 0, goalsAgainst: 0, trophies: 0, shootoutsWon: 0, trainingBest: 0, agesPlayed: [], stickers: [], counts: {}, daily: null };
 }
 
 export interface Sticker {
@@ -92,10 +95,16 @@ export const STICKERS: Sticker[] = [
   { id: 'season-keeper', emoji: '🧤', name: 'Safe Hands', how: 'Your keeper is Best Goalkeeper at the end of a league or career season.' },
   { id: 'award-sweep', emoji: '🏅', name: 'Award Sweep', how: 'Your players win all four end-of-season awards in one season.', unlocks: '🏅' },
   { id: 'clean-sweep', emoji: '🧹', name: 'Clean Sweep', how: 'Do all three season goals in a career mini season.', unlocks: '🧹' },
+  { id: 'daily-fan', emoji: '📅', name: 'Challenge Fan', how: 'Do 7 daily challenges, on any days you like.', unlocks: '📅' },
+  { id: 'daily-champion', emoji: '🦸', name: 'Challenge Champion', how: 'Collect the sticker from every daily challenge.', unlocks: '🦸' },
+  ...DAILIES.map((d): Sticker => ({ id: d.id, emoji: d.emoji, name: d.sticker, how: `${d.text}.` })),
 ];
 
+/** The stickers won in daily challenges, which have a part of the album to themselves. */
+export const isDailySticker = (id: string): boolean => id.startsWith('daily-');
+
 /** Stickers that can be won again, with a count on them in the album. */
-export const COUNTED_STICKERS = ['cup-winners', 'clean-sweep', 'tier5-champ', 'tier4-champ', 'tier3-champ', 'tier2-champ', 'tier1-champ', 'rival-beaten', 'playoff-hero', 'great-escape'];
+export const COUNTED_STICKERS = ['cup-winners', 'clean-sweep', 'tier5-champ', 'tier4-champ', 'tier3-champ', 'tier2-champ', 'tier1-champ', 'rival-beaten', 'playoff-hero', 'great-escape', ...DAILIES.map((d) => d.id)];
 
 export function getProgress(): Progress {
   const save = loadSave();
@@ -167,6 +176,30 @@ export function recordResult(r: MatchResult): Sticker[] {
   if (h > a && behind) award(p, 'comeback', out);
   persist();
   return out;
+}
+
+/** What a finished match did for the daily challenge, for the results screen. */
+export interface DailyNote { emoji: string; text: string; progress: number; target: number; done: boolean }
+
+/**
+ * Add a finished match, shoot-out or training session to today's challenge. The note is null when it
+ * did not count: another mode's challenge, or one already done today.
+ */
+export function recordDaily(r: MatchResult, now = new Date()): { note: DailyNote | null; stickers: Sticker[] } {
+  const p = getProgress();
+  const out: Sticker[] = [];
+  const { def, state, counted, justDone } = moveDaily(p.daily, r, now);
+  if (!counted) return { note: null, stickers: out };
+  p.daily = state;
+  if (justDone) awardDaily(p, def, out);
+  persist();
+  return { note: { emoji: def.emoji, text: def.text, progress: state.progress, target: def.target, done: state.done }, stickers: out };
+}
+
+function awardDaily(p: Progress, def: DailyDef, out: Sticker[]): void {
+  award(p, def.id, out);
+  if (DAILIES.reduce((n, d) => n + (p.counts[d.id] ?? 0), 0) >= 7) award(p, 'daily-fan', out);
+  if (DAILIES.every((d) => p.stickers.includes(d.id))) award(p, 'daily-champion', out);
 }
 
 /** Record the end of a league season and return any new stickers. */
