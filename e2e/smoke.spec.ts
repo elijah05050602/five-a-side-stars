@@ -409,6 +409,9 @@ test('the career and the Hall of Fame fit a phone screen', async ({ page }) => {
   await page.locator('[data-back]').first().click();
   await page.locator('#m-career').click();
   await page.locator('[data-player]').first().click();
+  await page.locator('#c-next').click();
+  await page.locator('#c-next').click();
+  expect(await fits()).toBe(true);
   await page.locator('#c-go').click();
   await expect(heading(page)).toContainText('Career');
   await expect(page.locator('#k-hall')).toBeVisible();
@@ -444,5 +447,48 @@ test('the main buttons are in sight on a phone held sideways, and Quit match ask
   await page.locator('#ov-quit').click();
   await pop.getByRole('button', { name: 'Yes, quit' }).click();
   await expect(heading(page)).toContainText('GOAL');
+  expect(errors).toEqual([]);
+});
+
+test('a career starts in three short steps, and Back goes back one', async ({ page }) => {
+  const errors: string[] = [];
+  await page.setViewportSize({ width: 375, height: 740 });
+  await toLobby(page, errors);
+  const step = page.locator('#c-step');
+  await page.locator('#m-career').click();
+  await expect(step).toHaveText('Who is your Star?');
+  // Nothing to go on to until there is a Star.
+  await expect(page.locator('#c-next')).toBeDisabled();
+  await page.locator('[data-star="create"]').click();
+  await page.locator('#c-name').fill('');
+  await expect(page.locator('#c-next')).toBeDisabled();
+  // One tap on Next is enough, straight from typing the name.
+  await page.locator('#c-name').pressSequentially('Mia');
+  await page.locator('#c-next').click();
+  await expect(step).toHaveText('Who does Mia play for?');
+  await expect(step).toBeFocused();
+  await page.locator('[data-team="club"]').click();
+  await page.locator('#c-next').click();
+  await expect(step).toHaveText('Ready to kick off?');
+  await expect(page.locator('.career-pair')).toContainText('Mia');
+  await expect(page.locator('.career-pair')).toContainText('Davao Strikers');
+  // The phone's Back button and the screen's own each go back one step, and the choices stay.
+  await page.goBack();
+  await expect(page.locator('[data-team="club"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('[data-back]').first().click();
+  await expect(page.locator('#c-name')).toHaveValue('Mia');
+  await page.locator('#c-next').click();
+  await page.locator('#c-next').click();
+  // Twists and match settings are folded away until asked for.
+  await expect(page.locator('[data-twist]')).toHaveCount(0);
+  await page.locator('#c-more').click();
+  await page.locator('[data-twist="late"]').click();
+  await page.locator('[data-len="60"]').click();
+  await expect(page.locator('#c-go')).toContainText('Under 7s');
+  await page.locator('#c-go').click();
+  await expect(page.locator('.star-card')).toContainText('Mia');
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('five-a-side-stars:v1')!));
+  expect(saved.career.twist).toBe('late');
+  expect(saved.settings.halfLengthSeconds).toBe(60);
   expect(errors).toEqual([]);
 });
