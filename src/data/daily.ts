@@ -43,7 +43,7 @@ const yes = (ok: boolean) => (ok ? 1 : 0);
  */
 export const DAILIES: DailyDef[] = [
   { id: 'daily-goals', emoji: '🚀', sticker: 'Goal Getter', text: 'Score 3 goals', mode: 'match', target: 3, measure: (r) => mine(r).length },
-  { id: 'daily-saves', emoji: '🐙', sticker: 'Eight Arms', text: 'Make 5 saves', mode: 'match', target: 5, measure: (r) => total(r, 'saves') },
+  { id: 'daily-saves', emoji: '🕷️', sticker: 'Eight Legs', text: 'Make 5 saves', mode: 'match', target: 5, measure: (r) => total(r, 'saves') },
   { id: 'daily-pens', emoji: '🎈', sticker: 'Cool as a Balloon', text: 'Score 3 penalties in a shoot-out', mode: 'shootout', target: 3, measure: (r) => r.shootout?.[0].filter(Boolean).length ?? 0 },
   { id: 'daily-tricks', emoji: '🦒', sticker: 'Show Off', text: 'Beat 3 defenders with skill moves', mode: 'match', target: 3, measure: (r) => total(r, 'tricks') },
   { id: 'daily-header', emoji: '🦩', sticker: 'Head and Shoulders', text: 'Score a header from a cross', mode: 'match', target: 1, measure: (r) => mine(r).filter((g) => g.header).length },

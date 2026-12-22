@@ -100,6 +100,15 @@ describe('training games', () => {
     expect(cone.down).toBe(false);
   });
 
+  it('never heads a lobbed pass at goal in the passing game', () => {
+    for (const age of ['U5', 'U8', 'U10'] as const) {
+      const lobs: Bot = (sim, drill, t) => { const i = BOTS.passing(sim, drill, t); return { ...i, pass: false, lob: i.pass }; };
+      const sim = start('passing', { difficulty: 'easy' }, age);
+      expect(play(sim, lobs).filter((e) => e.type === 'shot'), age).toEqual([]);
+      expect(sim.trainingPoints, age).toBeGreaterThan(0);
+    }
+  });
+
   it('fetches the ball back when it is kicked away', () => {
     for (const id of ['dribble', 'passing'] as Game[]) {
       const sim = start(id, { halfSeconds: 60 });

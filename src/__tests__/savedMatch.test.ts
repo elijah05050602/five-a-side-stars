@@ -50,6 +50,15 @@ describe('carrying on a match part-way', () => {
     expect(b.playerStats()[line[2]].tackles).toBe(3);
   });
 
+  it('brings everyone back as they were, however tired, instead of the computer making a sub on the way', () => {
+    const sim = cpuMatch({ halfSeconds: 60 });
+    runUntil(sim, (s) => s.half === 2 && s.phase === 'play');
+    for (const p of sim.players) p.energy = 0.1;
+    const b = again(sim);
+    expect(b.players.map((p) => p.id)).toEqual(sim.players.map((p) => p.id));
+    expect(b.clock).toBe(sim.clock);
+  });
+
   it('gives the kick-off to the side that let in a goal, and holds the clock until it is taken', () => {
     const sim = cpuMatch({ halfSeconds: 60 });
     runUntil(sim, (s) => s.phase === 'goal');

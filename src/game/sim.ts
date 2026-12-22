@@ -3337,7 +3337,6 @@ export class MatchSim {
       return { ...g, scorer };
     });
     for (const [id, n] of Object.entries(s.secondsOn)) if (everyone.has(id)) this.secondsOn.set(id, n);
-    this.clock = s.clock;
     this.half = s.half;
     this.score = [...s.score];
     this.fouls = [...s.fouls];
@@ -3357,6 +3356,8 @@ export class MatchSim {
       this.setupKickoff(s.kickoff);
       this.clockHeld = true; // the clock waits for the kick-off, so nobody loses time finding the buttons
     }
+    // Set after the kick-off, which brings subs on once the clock is running: everyone comes back as they were saved.
+    this.clock = s.clock;
     // Not the kick-off event: the commentator would welcome everyone to a new match.
     this.events = [{ type: 'whistle' }];
   }
