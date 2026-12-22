@@ -1005,7 +1005,7 @@ kbd { font-family: var(--font); font-weight: 700; font-size: 12px; background: v
 @keyframes sticker-shine { from { background-position: 120% 0; } to { background-position: -120% 0; } }
 @media (prefers-reduced-motion: reduce) { .sticker.is-shiny::after { animation: none; } }
 
-/* Career start: choose or create your Star, then a team */
+/* Career start: your Star, then a team, then kick off, a step at a time */
 .career-start .options { display: flex; flex-direction: column; gap: 14px; width: 100%; max-width: 900px; margin: 14px auto 0; }
 .career-start .options h3 { margin: 0; }
 .career-start .field select { max-width: 360px; }
@@ -1016,6 +1016,34 @@ kbd { font-family: var(--font); font-weight: 700; font-size: 12px; background: v
 .team-choice.is-active { border-color: var(--navy); background: #fff3c4; box-shadow: var(--drop); }
 .career-start .btn-kickoff { display: block; margin: 16px auto 0; }
 .career-start .btn-kickoff:disabled { opacity: .5; cursor: default; }
+.career-steps { list-style: none; display: flex; justify-content: center; gap: 8px; margin: 0 auto; padding: 0; }
+.career-steps li { display: flex; align-items: center; gap: 8px; padding: 4px 14px 4px 4px; border-radius: 999px; border: 2.5px solid var(--navy); background: #d6e2f5; color: var(--navy); font-weight: 700; }
+.career-steps .step-dot { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--white); }
+.career-steps .is-done { background: #d9f7e5; }
+.career-steps [aria-current] { background: var(--yellow); }
+.career-step-title { margin: 14px 0 0; text-align: center; font-size: 28px; line-height: 1.15; overflow-wrap: anywhere; text-shadow: 0 3px 0 var(--navy), 0 0 14px rgba(13, 28, 45, .6); outline: none; }
+/* Next stays in reach of a thumb while a long squad scrolls behind it. */
+.career-next { position: sticky; bottom: 10px; z-index: 2; margin-top: 16px; }
+.career-next .btn-kickoff { margin-top: 0; }
+.career-next .btn-kickoff:disabled { opacity: 1; background: #d5dbe5; color: #4d5b74; }
+.career-start .star-pick-btn.is-suggested { background: var(--yellow); border-color: var(--navy); }
+.career-start .fold-btn { display: block; margin: 14px auto 0; }
+.career-start .options .fold-btn { margin: 0; align-self: flex-start; }
+.career-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.career-pair > div { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; text-align: center; font-size: 20px; overflow-wrap: anywhere; }
+.career-start .age-ladder { justify-content: center; }
+.career-start .options > p { margin: 0; }
+.career-start .age-ladder + p { text-align: center; }
+@media (max-width: 640px) {
+  .career-start .star-pick-grid, .career-start .team-choices { grid-template-columns: 1fr 1fr; }
+  .career-start .star-pick-btn { padding: 8px; gap: 8px; min-width: 0; }
+  .career-start .star-pick-btn > span { min-width: 0; overflow-wrap: anywhere; }
+  .career-start .options > .pills .pill { padding: 6px 10px; font-size: 15px; }
+  .career-steps li { padding-right: 10px; font-size: 15px; }
+  .career-step-title { font-size: 24px; }
+  .career-start .age-ladder { gap: 3px; font-size: 13px; }
+  .career-start .rung-age { padding: 3px 7px; }
+}
 
 /* ---------- The Goal Rush Gazette ---------- */
 .gazette { max-width: 900px; margin: 0 auto 14px; background: #fffdf5; border: 2.5px solid var(--navy); font-family: var(--font); }
