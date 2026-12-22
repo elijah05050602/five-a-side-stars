@@ -13,7 +13,7 @@ describe('save file', () => {
     resetAll();
     const teams = getTeams();
     expect(teams.map((t) => t.name)).toEqual(['Rocket Rovers', 'Sunny Sharks']);
-    expect(getSettings()).toMatchObject({ sound: true, music: true, halfLengthSeconds: 120, difficulty: 'normal' });
+    expect(getSettings()).toMatchObject({ sound: true, music: true, halfLengthSeconds: 120, difficulty: 'normal', fair: true, fairLevel: 0.3 });
     expect(localStorage.getItem(KEY)).not.toBeNull();
   });
 
@@ -62,6 +62,17 @@ describe('save file', () => {
     expect(t.players[0]).toMatchObject({ hairStyle: 'short', boots: '#222222', special: 'none', starter: true });
     expect(t.players[5].starter).toBe(false);
     expect(getSettings()).toMatchObject({ sound: false, music: true, difficulty: 'normal', supers: 'full' });
+    // A save from before Just Right keeps the difficulty it had.
+    expect(getSettings()).toMatchObject({ fair: false, fairLevel: 0.3 });
+  });
+
+  it('mends a Just Right level that makes no sense', () => {
+    resetAll();
+    const save = JSON.parse(localStorage.getItem(KEY)!);
+    save.settings.fairLevel = 7;
+    localStorage.setItem(KEY, JSON.stringify(save));
+    reloadSave();
+    expect(getSettings()).toMatchObject({ fair: true, fairLevel: 0.3 });
   });
 
   it('starts fresh when the stored JSON is corrupt', () => {

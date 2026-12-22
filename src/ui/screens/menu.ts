@@ -36,7 +36,7 @@ export function renderMenu(root: HTMLElement, router: Router): void {
           ${waiting ? `<button class="portal portal-green portal-carry-on" id="m-resume"><span class="portal-icon">⏯️</span><span class="portal-text"><small>${esc(savedTitle(waiting))}</small><strong>CARRY ON YOUR MATCH</strong><span>${esc(scoreLine(waiting))}</span></span></button>` : ''}
           <button class="launcher" id="m-play">
             <span class="launcher-bolt">⚡</span>
-            <span class="launcher-text"><small>Play now</small><strong>QUICK MATCH</strong><span>Against the computer, or a friend on the same keyboard</span></span>
+            <span class="launcher-text"><small>Play now</small><strong>QUICK MATCH</strong><span>${hasKeyboard ? 'Against the computer, or a friend on the same keyboard' : 'Pick a team and play the computer'}</span></span>
             <span class="launcher-go">KICK OFF ⚽</span>
           </button>
           ${dailyStrip()}

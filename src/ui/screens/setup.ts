@@ -11,6 +11,7 @@ import { createTournament } from '../../game/tournament';
 import { esc } from '../hud';
 import { badgeSvg, kitChip } from '../kitPreview';
 import { logoControls, wireLogoControls } from '../logoUpload';
+import { fairOptions } from '../../game/fairLevel';
 import { controlsSentence } from '../../data/controls';
 import { topBar, wire, pressed, focusKey, restoreFocus } from './shared';
 import type { Router, SetupMode } from '../screens';
@@ -41,6 +42,9 @@ export function renderSetup(root: HTMLElement, router: Router, homeId?: string, 
   let coop = false;
   let weather: WeatherChoice = 'random';
   let help = settings.beginnerHelp;
+  // Just Right follows how you get on in quick matches, so the other modes keep to the set levels.
+  let fair = settings.fair;
+  const fairFits = () => mode === 'match' && !twoPlayer;
   // League strength grows with the tiers, so there Starter is the only choice besides Normal.
   const tiered = mode === 'league';
   const levels: ('starter' | Difficulty)[] = tiered ? ['starter', 'normal'] : ['starter', 'easy', 'normal', 'hard'];
@@ -104,8 +108,8 @@ export function renderSetup(root: HTMLElement, router: Router, homeId?: string, 
           </div>` : ''}
           ${mode === 'league' ? `<div class="field"><span>Tiers</span><ol class="tier-list">${TIERS.map((t) => `<li><strong>Tier ${t.tier}</strong> ${esc(t.name)}</li>`).join('')}</ol></div>` : ''}
           <div class="field"><span>Computer difficulty</span>
-            <div class="pills">${levels.map((d) => { const on = d === (help ? 'starter' : tiered ? 'normal' : difficulty); return `<button class="pill ${on ? 'is-active' : ''}" data-diff="${d}" ${pressed(on)}>${d === 'starter' ? '🐣 Starter' : d[0].toUpperCase() + d.slice(1)}</button>`; }).join('')}</div>
-            ${help ? '<p class="muted small">🐣 Starter, for the youngest players: a slower computer team, and help aiming shots.</p>' : ''}
+            <div class="pills">${(fairFits() ? ['fair' as const, ...levels] : levels).map((d) => { const on = d === (help ? 'starter' : tiered ? 'normal' : fair && fairFits() ? 'fair' : difficulty); return `<button class="pill ${on ? 'is-active' : ''}" data-diff="${d}" ${pressed(on)}>${d === 'fair' ? '⚖️ Just Right' : d === 'starter' ? '🐣 Starter' : d[0].toUpperCase() + d.slice(1)}</button>`; }).join('')}</div>
+            ${help ? '<p class="muted small">🐣 Starter, for the youngest players: a slower computer team, and help aiming shots.</p>' : fair && fairFits() ? '<p class="muted small">⚖️ The computer team tries harder when you win, and goes easier when you lose.</p>' : ''}
           </div>
           ${lengthLabel ? `<div class="field"><span>${lengthLabel}</span>
             <div class="pills">${lengths.map((s) => `<button class="pill ${s === halfSeconds ? 'is-active' : ''}" data-len="${s}" ${pressed(s === halfSeconds)}>${s >= 60 && s % 60 === 0 ? `${s / 60} min` : `${s} s`}</button>`).join('')}</div>
@@ -132,7 +136,8 @@ export function renderSetup(root: HTMLElement, router: Router, homeId?: string, 
     root.querySelectorAll<HTMLElement>('[data-diff]').forEach((b) => b.addEventListener('click', () => {
       // Starter is beginner help on an Easy computer team (MatchConfig.assist).
       help = b.dataset.diff === 'starter';
-      if (!help && !tiered) difficulty = b.dataset.diff as Difficulty;
+      if (fairFits()) fair = b.dataset.diff === 'fair' || (help && fair);
+      if (!help && !tiered && b.dataset.diff !== 'fair') difficulty = b.dataset.diff as Difficulty;
       render();
     }));
     root.querySelectorAll<HTMLElement>('[data-players]').forEach((b) => b.addEventListener('click', () => {
@@ -145,7 +150,7 @@ export function renderSetup(root: HTMLElement, router: Router, homeId?: string, 
     root.querySelectorAll<HTMLElement>('[data-len]').forEach((b) => b.addEventListener('click', () => { halfSeconds = Number(b.dataset.len); render(); }));
     root.querySelectorAll<HTMLElement>('[data-weather]').forEach((b) => b.addEventListener('click', () => { weather = b.dataset.weather as WeatherChoice; render(); }));
     root.querySelector('#s-go')!.addEventListener('click', async () => {
-      updateSettings({ beginnerHelp: help });
+      updateSettings({ beginnerHelp: help, fair });
       if (mode !== 'training') updateSettings({ difficulty, halfLengthSeconds: halfSeconds });
       const awayTeam = opponentId === 'cpu' ? cpu : getTeam(opponentId) ?? cpu;
       if (mode === 'tournament') {
@@ -162,7 +167,7 @@ export function renderSetup(root: HTMLElement, router: Router, homeId?: string, 
         return;
       }
       const [h, a] = resolveKits(home, awayTeam);
-      router.startMatch({ home: h, away: a, difficulty, halfSeconds, twoPlayer, coop, weather, mode: mode === 'training' ? 'training' : mode === 'shootout' ? 'shootout' : 'match', ...(mode === 'training' ? { drill } : {}) });
+      router.startMatch({ home: h, away: a, difficulty, halfSeconds, twoPlayer, coop, weather, mode: mode === 'training' ? 'training' : mode === 'shootout' ? 'shootout' : 'match', ...(mode === 'training' ? { drill } : {}), ...(fair && !help && fairFits() ? fairOptions(settings.fairLevel) : {}) });
     });
     restoreFocus(root, focused);
   };

@@ -608,9 +608,44 @@ test('each training game can be picked, played and scored', async ({ page }) => 
     await page.evaluate(() => { const s = (window as DebugWindow).__match!.sim; s.clock = s.config.halfSeconds; });
     await page.locator('#ov-finish').click();
     await expect(page.locator('.results-card')).toContainText(name);
-    // Play again comes back to the same game.
-    await page.locator('#r-again').click();
+    // Try again starts the same game straight away; Pick a game goes back to choose, with this one still picked.
+    if (id === 'dribble') {
+      await page.locator('#r-again').click();
+      await expect.poll(() => page.evaluate(() => (window as unknown as { __match?: { sim: { clock: number; drill?: { id: string } } } }).__match?.sim.drill?.id)).toBe(id);
+      await page.evaluate(() => { const s = (window as DebugWindow).__match!.sim; s.clock = s.config.halfSeconds; });
+      await page.locator('#ov-finish').click();
+    }
+    await page.locator('#r-new').click();
     await expect(page.locator(`[data-drill="${id}"]`)).toHaveAttribute('aria-pressed', 'true');
   }
+  expect(errors).toEqual([]);
+});
+
+test('a rematch starts in one tap, counts the wins and follows how you get on', async ({ page }) => {
+  const errors: string[] = [];
+  await toLobby(page, errors);
+  await page.locator('#m-play').click();
+  await expect(page.locator('[data-diff="fair"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#s-go').click();
+  type Sim = { phase: string; half: number; clock: number; score: [number, number]; config: { halfSeconds: number; cpuLevel?: number; away: { name: string } } };
+  const sim = <T>(fn: (s: Sim) => T) => page.evaluate(`(${fn.toString()})(window.__match.sim)`) as Promise<T>;
+  /** Win 4-0 at the whistle. */
+  const win = async () => {
+    await expect.poll(() => page.evaluate(() => (window as DebugWindow).__match?.sim.phase !== 'fulltime' && document.body.classList.contains('in-match'))).toBe(true);
+    await sim((s) => { s.score = [4, 0]; s.phase = 'play'; s.half = 2; s.clock = s.config.halfSeconds * 2 - 0.1; });
+    await page.locator('#ov-finish').click();
+    await expect(heading(page)).toHaveText('Full Time');
+  };
+  await expect.poll(() => page.evaluate(() => !!(window as DebugWindow).__match)).toBe(true);
+  const first = await sim((s) => ({ level: s.config.cpuLevel, away: s.config.away.name }));
+  await win();
+  await expect(page.locator('.fair-note')).toBeVisible();
+  await page.locator('#r-again').click();
+  await expect.poll(() => inMatch(page)).toBe(true);
+  const second = await sim((s) => ({ level: s.config.cpuLevel, away: s.config.away.name }));
+  expect(second.away).toBe(first.away);
+  expect(second.level!).toBeGreaterThan(first.level!);
+  await win();
+  await expect(page.locator('.series')).toContainText('2 wins');
   expect(errors).toEqual([]);
 });

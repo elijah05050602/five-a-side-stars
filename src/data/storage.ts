@@ -19,6 +19,7 @@ import { isNameOk } from './wordFilter';
 import type { GraphicsQuality } from '../game/graphics';
 import { MatchSim, type MatchSnapshot, type PlayerMatchStats, type Side } from '../game/sim';
 import type { SavedMatch, SavedOptions } from '../game/savedMatch';
+import { FAIR_START } from '../game/fairLevel';
 
 const KEY = 'five-a-side-stars:v1';
 /**
@@ -41,6 +42,9 @@ interface Settings {
   halfLengthSeconds: number; difficulty: 'easy' | 'normal' | 'hard'; tutorialDone: boolean; graphics: GraphicsQuality;
   /** Beginner help in every match: a gentler computer team and help aiming shots. */
   beginnerHelp: boolean;
+  /** Quick matches use Just Right: a computer team that follows how the player gets on, at `fairLevel` (0 to 1, see fairLevel.ts). */
+  fair: boolean;
+  fairLevel: number;
   /** League and career matches are played by two people together, on your team. */
   seasonCoop: boolean;
   /** Super skills: on with their cutscenes, on without them, or off. */
@@ -65,7 +69,7 @@ let cache: SaveFile | null = null;
 const devicePrefersLess = (): boolean => typeof window !== 'undefined' && 'matchMedia' in window && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function freshSettings(): Settings {
-  return { sound: true, music: true, commentary: true, musicVolume: 0.7, voiceVolume: 1, sfxVolume: 1, reduceMotion: devicePrefersLess(), motion: 'auto', halfLengthSeconds: 120, difficulty: 'normal', tutorialDone: false, graphics: 'auto', beginnerHelp: false, seasonCoop: false, supers: 'full' };
+  return { sound: true, music: true, commentary: true, musicVolume: 0.7, voiceVolume: 1, sfxVolume: 1, reduceMotion: devicePrefersLess(), motion: 'auto', halfLengthSeconds: 120, difficulty: 'normal', tutorialDone: false, graphics: 'auto', beginnerHelp: false, fair: true, fairLevel: FAIR_START, seasonCoop: false, supers: 'full' };
 }
 
 function fresh(): SaveFile {
@@ -231,6 +235,9 @@ function readSettings(s: Partial<Settings> | undefined): Settings {
     // Saves from before the tutorial existed belong to players who already know the controls.
     tutorialDone: bool(o.tutorialDone, true),
     beginnerHelp: bool(o.beginnerHelp, false),
+    // Saves from before Just Right keep the difficulty they were playing.
+    fair: bool(o.fair, false),
+    fairLevel: vol(o.fairLevel, d.fairLevel),
     seasonCoop: bool(o.seasonCoop, false),
     supers: oneOf(['full', 'quick', 'off'] as const, o.supers, d.supers),
     graphics: oneOf(['auto', 'low', 'medium', 'high'] as const, o.graphics, d.graphics),
@@ -726,14 +733,15 @@ function readSavedMatch(v: unknown): SavedMatch | null {
   if (!isObj(v) || !isObj(v.options) || !isObj(v.sim) || !isObj(v.conditions) || typeof v.key !== 'string') return null;
   const o = v.options as Partial<SavedOptions>;
   const mode = o.mode === 'shootout' ? 'shootout' : 'match';
-  const { starId, cpuLevel, big, ...rest } = o;
+  const { starId, cpuLevel, big, series, ...rest } = o;
   const options: SavedOptions = {
     ...rest, home: migrateTeam(o.home), away: migrateTeam(o.away), mode,
     difficulty: oneOf(['easy', 'normal', 'hard'] as const, o.difficulty, 'normal'),
     halfSeconds: typeof o.halfSeconds === 'number' && o.halfSeconds >= 30 && o.halfSeconds <= 600 ? o.halfSeconds : 120,
-    twoPlayer: o.twoPlayer === true, coop: o.coop === true, league: o.league === true, career: o.career === true, cup: o.cup === true,
+    twoPlayer: o.twoPlayer === true, coop: o.coop === true, league: o.league === true, career: o.career === true, cup: o.cup === true, fair: o.fair === true,
     ...(typeof starId === 'string' ? { starId } : {}),
     ...(typeof cpuLevel === 'number' && Number.isFinite(cpuLevel) ? { cpuLevel } : {}),
+    ...(Array.isArray(series) && series.length === 2 ? { series: [count(series[0]), count(series[1])] as [number, number] } : {}),
     ...(big === 'rival' || big === 'playoff' || big === 'cup' || big === 'cup-final' ? { big } : {}),
   };
   const sim = readSnapshot(v.sim, options);
