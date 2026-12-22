@@ -10,6 +10,7 @@ import { tierInfo } from '../../game/league';
 import { openPop } from '../dialog';
 import { esc } from '../hud';
 import { badgeSvg } from '../kitPreview';
+import { listenButton } from '../readAloud';
 import { ordinal, topBar, wire } from './shared';
 import type { Router } from '../screens';
 
@@ -29,19 +30,20 @@ export function scrapbookHtml(lines: ScrapLine[]): string {
 }
 
 function trophyRow(e: HallEntry): string {
-  const won = e.tierTitles.map((n, i) => (n ? `<span class="hof-tier" title="${esc(tierInfo(i + 1).name)}: ${n}">${tierEmoji(i + 1)}${n > 1 ? `<small>×${n}</small>` : ''}</span>` : '')).join('');
+  const won = e.tierTitles.map((n, i) => (n ? `<span class="hof-tier" data-say="${esc(tierInfo(i + 1).name)}: ${n} title${n === 1 ? '' : 's'}" title="${esc(tierInfo(i + 1).name)}: ${n}">${tierEmoji(i + 1)}${n > 1 ? `<small>×${n}</small>` : ''}</span>` : '')).join('');
   return won || '<span class="muted small">No titles yet</span>';
 }
 
 function cardHtml(e: HallEntry, i: number): string {
   const s = e.star;
   const keeper = s?.position === 'GK';
-  return `<div class="card hof-card ${e.finished ? 'is-finished' : ''}">
+  return `<div class="card hof-card ${e.finished ? 'is-finished' : ''}" data-read>
+    ${listenButton(`story of career ${e.no}`)}
     <div class="hof-head">${badgeSvg(e.team.badge, 44)}<div><span class="muted small">Career ${e.no}${e.twist ? ` · ${esc(e.twist)}` : ''}</span><br/><strong>${esc(e.team.name)}</strong></div>
       <span class="chip ${e.finished ? 'chip-done' : ''}">${e.finished ? '🎓 Finished' : `Retired at ${esc(e.age)}`}</span></div>
     ${s ? `<div class="hof-star"><span class="hof-face" style="--skin:${s.skin};--hair:${s.hair}" aria-hidden="true"><i></i></span><div><span class="muted small">🌟 Star</span><br/><strong>${esc(s.name)}</strong> <span class="muted">#${s.number}</span> <span class="chip chip-pos chip-${s.position.toLowerCase()}">${POSITION_LABELS[s.position]}</span></div></div>
       <div class="psc-skills">${Object.entries(s.skills).map(([k, n]) => { const l = skillLabel(s.position, k as never); return `<span title="${esc(l.label)}">${l.emoji} <span class="stars">${starsText(n, 5)}</span></span>`; }).join('')}</div>` : ''}
-    <div class="psc-stats"><span><strong>${e.totals.played}</strong> played</span>${keeper ? `<span><strong>${e.totals.saves}</strong> saves</span><span><strong>${e.totals.cleanSheets}</strong> clean sheets</span>` : `<span><strong>${e.totals.goals}</strong> goals</span><span><strong>${e.totals.assists}</strong> assists</span>`}<span><strong>${e.totals.motm}</strong> 🏆</span></div>
+    <div class="psc-stats"><span><strong>${e.totals.played}</strong> played</span>${keeper ? `<span><strong>${e.totals.saves}</strong> saves</span><span><strong>${e.totals.cleanSheets}</strong> clean sheets</span>` : `<span><strong>${e.totals.goals}</strong> goals</span><span><strong>${e.totals.assists}</strong> assists</span>`}<span data-say="${e.totals.motm} Player of the Match"><strong>${e.totals.motm}</strong> 🏆</span></div>
     <p class="hof-trophies">${trophyRow(e)}</p>
     <p class="small">${e.titles} title${e.titles === 1 ? '' : 's'} · ${e.seasons} mini season${e.seasons === 1 ? '' : 's'} · ${e.milestones.length} of ${STAR_MILESTONES.length} milestones${e.cups ? ` · ${e.cups} cup${e.cups === 1 ? '' : 's'} 🏵️` : ''}${e.awards ? ` · ${e.awards} award${e.awards === 1 ? '' : 's'} 🎤` : ''}${e.playoffsWon ? ` · ${e.playoffsWon} play-off${e.playoffsWon === 1 ? '' : 's'} won` : ''}</p>
     ${e.best ? `<p class="small muted">Best season: ${esc(e.best.when)}, ${ordinal(e.best.position)} in the ${esc(tierInfo(e.best.tier).name)}</p>` : ''}
@@ -52,7 +54,8 @@ function cardHtml(e: HallEntry, i: number): string {
 
 function openScrapbook(e: HallEntry): void {
   const got = STAR_MILESTONES.filter((m) => e.milestones.includes(m.id));
-  const preview = `<div class="hof-book">
+  const preview = `<div class="hof-book" data-read>
+    ${listenButton('scrapbook')}
     ${got.length ? `<div class="milestones">${got.map((m) => `<span class="milestone is-got" title="${esc(m.how)}">${m.emoji}<small>${esc(m.name)}</small></span>`).join('')}</div>` : ''}
     ${scrapbookHtml(e.scrapbook)}
   </div>`;

@@ -2,7 +2,11 @@ import type { MatchResult } from '../game/MatchScene';
 import { loadSave, persist } from './storage';
 import type { AgeGroup } from './types';
 import type { SeasonRecord } from '../game/league';
+import { DAILIES, moveDaily, type DailyDef, type DailyState } from './daily';
+import { DRILLS, type DrillId } from '../game/drills';
 import { SEASON_AWARD_IDS, awardsFor, type SeasonAwardId } from '../game/seasonAwards';
+
+export type DrillBests = Partial<Record<Exclude<DrillId, 'shooting'>, number>>;
 
 /** Everything the sticker album and unlockables are built from. Lives in the save file. */
 export interface Progress {
@@ -14,15 +18,19 @@ export interface Progress {
   goalsAgainst: number;
   trophies: number;
   shootoutsWon: number;
+  /** Best in the shooting game, and in each of the others that has been played. */
   trainingBest: number;
+  drillBests: DrillBests;
   agesPlayed: AgeGroup[];
   stickers: string[];
   /** How many times a sticker that can be won again (a tier title) has been won, by sticker id. */
   counts: Record<string, number>;
+  /** The daily challenge last played, and how far along it is. */
+  daily: DailyState | null;
 }
 
 export function freshProgress(): Progress {
-  return { played: 0, won: 0, drawn: 0, lost: 0, goalsFor: 0, goalsAgainst: 0, trophies: 0, shootoutsWon: 0, trainingBest: 0, agesPlayed: [], stickers: [], counts: {} };
+  return { played: 0, won: 0, drawn: 0, lost: 0, goalsFor: 0, goalsAgainst: 0, trophies: 0, shootoutsWon: 0, trainingBest: 0, drillBests: {}, agesPlayed: [], stickers: [], counts: {}, daily: null };
 }
 
 export interface Sticker {
@@ -43,6 +51,9 @@ export const STICKERS: Sticker[] = [
   { id: 'comeback', emoji: '🔁', name: 'Comeback Kings', how: 'Win after going a goal behind.', unlocks: '🦄' },
   { id: 'shootout', emoji: '🥅', name: 'Spot-kick Star', how: 'Win a penalty shoot-out.', unlocks: '🎯' },
   { id: 'training-10', emoji: '🎯', name: 'Sharp Shooter', how: 'Score 10 points in one training session.' },
+  { id: 'drill-dribble', emoji: '🚧', name: 'Cone Wizard', how: `Score ${DRILLS.dribble.great} points in one dribbling session.` },
+  { id: 'drill-passing', emoji: '🤝', name: 'Pass Master', how: `Score ${DRILLS.passing.great} points in one passing session.` },
+  { id: 'drill-keeper', emoji: '🐙', name: 'Octopus Arms', how: `Score ${DRILLS.keeper.great} points in one goalkeeping session.` },
   { id: 'trophy', emoji: '🏆', name: 'Champions', how: 'Win a tournament.', unlocks: '🐉' },
   { id: 'two-player', emoji: '👯', name: 'Best Mates', how: 'Play a two-player match.' },
   { id: 'all-ages', emoji: '📏', name: 'Growing Up', how: 'Play a match with a team from every age group.', unlocks: '🦖' },
@@ -92,15 +103,26 @@ export const STICKERS: Sticker[] = [
   { id: 'season-keeper', emoji: '🧤', name: 'Safe Hands', how: 'Your keeper is Best Goalkeeper at the end of a league or career season.' },
   { id: 'award-sweep', emoji: '🏅', name: 'Award Sweep', how: 'Your players win all four end-of-season awards in one season.', unlocks: '🏅' },
   { id: 'clean-sweep', emoji: '🧹', name: 'Clean Sweep', how: 'Do all three season goals in a career mini season.', unlocks: '🧹' },
+  { id: 'daily-fan', emoji: '📅', name: 'Challenge Fan', how: 'Do 7 daily challenges, on any days you like.', unlocks: '📅' },
+  { id: 'daily-champion', emoji: '🦸', name: 'Challenge Champion', how: 'Collect the sticker from every daily challenge.', unlocks: '🦸' },
+  ...DAILIES.map((d): Sticker => ({ id: d.id, emoji: d.emoji, name: d.sticker, how: `${d.text}.` })),
 ];
 
+/** The stickers won in daily challenges, which have a part of the album to themselves. */
+export const isDailySticker = (id: string): boolean => id.startsWith('daily-');
+
 /** Stickers that can be won again, with a count on them in the album. */
-export const COUNTED_STICKERS = ['cup-winners', 'clean-sweep', 'tier5-champ', 'tier4-champ', 'tier3-champ', 'tier2-champ', 'tier1-champ', 'rival-beaten', 'playoff-hero', 'great-escape'];
+export const COUNTED_STICKERS = ['cup-winners', 'clean-sweep', 'tier5-champ', 'tier4-champ', 'tier3-champ', 'tier2-champ', 'tier1-champ', 'rival-beaten', 'playoff-hero', 'great-escape', ...DAILIES.map((d) => d.id)];
 
 export function getProgress(): Progress {
   const save = loadSave();
   if (!save.progress) save.progress = freshProgress();
   return save.progress;
+}
+
+/** The best score in a training game. */
+export function drillBest(p: Progress, drill: DrillId): number {
+  return drill === 'shooting' ? p.trainingBest : p.drillBests[drill] ?? 0;
 }
 
 export function hasSticker(id: string): boolean {
@@ -134,6 +156,12 @@ export function recordResult(r: MatchResult): Sticker[] {
   const out: Sticker[] = [];
   const [h, a] = r.score;
   if (r.mode === 'training') {
+    if (r.drill && r.drill !== 'shooting') {
+      p.drillBests[r.drill] = Math.max(drillBest(p, r.drill), r.trainingPoints);
+      if (r.trainingPoints >= DRILLS[r.drill].great) award(p, `drill-${r.drill}`, out);
+      persist();
+      return out;
+    }
     p.trainingBest = Math.max(p.trainingBest, r.trainingPoints);
     if (r.trainingPoints >= 10) award(p, 'training-10', out);
     persist();
@@ -167,6 +195,30 @@ export function recordResult(r: MatchResult): Sticker[] {
   if (h > a && behind) award(p, 'comeback', out);
   persist();
   return out;
+}
+
+/** What a finished match did for the daily challenge, for the results screen. */
+export interface DailyNote { emoji: string; text: string; progress: number; target: number; done: boolean }
+
+/**
+ * Add a finished match, shoot-out or training session to today's challenge. The note is null when it
+ * did not count: another mode's challenge, or one already done today.
+ */
+export function recordDaily(r: MatchResult, now = new Date()): { note: DailyNote | null; stickers: Sticker[] } {
+  const p = getProgress();
+  const out: Sticker[] = [];
+  const { def, state, counted, justDone } = moveDaily(p.daily, r, now);
+  if (!counted) return { note: null, stickers: out };
+  p.daily = state;
+  if (justDone) awardDaily(p, def, out);
+  persist();
+  return { note: { emoji: def.emoji, text: def.text, progress: state.progress, target: def.target, done: state.done }, stickers: out };
+}
+
+function awardDaily(p: Progress, def: DailyDef, out: Sticker[]): void {
+  award(p, def.id, out);
+  if (DAILIES.reduce((n, d) => n + (p.counts[d.id] ?? 0), 0) >= 7) award(p, 'daily-fan', out);
+  if (DAILIES.every((d) => p.stickers.includes(d.id))) award(p, 'daily-champion', out);
 }
 
 /** Record the end of a league season and return any new stickers. */

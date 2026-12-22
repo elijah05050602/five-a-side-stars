@@ -1,17 +1,19 @@
 import './style.css';
 import { MatchScene } from './game/MatchScene';
 import { recordResult } from './data/progress';
-import { getSettings, getTeams, loadSave, requestPersistentStorage, updateSettings } from './data/storage';
+import { getSettings, getTeams, loadSave, requestPersistentStorage, setSavedMatch, updateSettings } from './data/storage';
 import { generateOpponent } from './data/defaults';
 import { applyMotionSetting, watchMotionSetting } from './ui/motion';
 import { music, trackFor } from './game/music';
 import { unlockAudio } from './game/audio';
 import { preloadCommentary } from './game/voice';
 import { loadPlayerAsset } from './game/playerAsset';
+import { keepMatch, savedMatch, savedTitle, scoreLine, type Resume } from './game/savedMatch';
 import { gameRenderer, showDrawError } from './game/renderer';
 import { canLeaveScreen, finishMatch, goBack, leaveScreen, playAhead, renderScreen, trophyFor, type Router, type Screen, type StartOptions } from './ui/screens';
 import { armBack, initBackButton } from './ui/backButton';
-import { closePop } from './ui/dialog';
+import { closePop, openPop } from './ui/dialog';
+import { initReadAloud } from './ui/readAloud';
 import type { Occasion } from './game/grounds';
 
 // Straight away rather than on 'load': the service worker then stores every file of the game while
@@ -30,6 +32,7 @@ let current: Screen['name'] | 'match' = 'menu';
 loadSave();
 applyMotionSetting();
 watchMotionSetting();
+initReadAloud();
 // An installed game asks the browser to keep its save even when space runs low (in a tab, the Parents Zone offers it).
 if (window.matchMedia?.('(display-mode: standalone), (display-mode: fullscreen)').matches) void requestPersistentStorage();
 // Fetch the kid model now so the first match and the team builder start with it ready.
@@ -68,6 +71,18 @@ function occasionFor(o: StartOptions, mode: string): Occasion {
   return mode === 'training' ? 'training' : 'friendly';
 }
 
+/** A new match is about to replace one that was cut short: ask which to play. */
+async function carryOnFirst(old: Resume, o: StartOptions): Promise<void> {
+  const answer = await openPop<'carry-on' | 'new' | null>({
+    icon: '⏯️', tone: 'warn', title: 'Carry on your match?',
+    body: `${savedTitle(old)}: ${scoreLine(old)}.\n\nIf you start a new match, you can't carry on with this one.`,
+    buttons: [{ label: 'Carry on', value: 'carry-on', kind: 'primary' }, { label: 'Start new match', value: 'new', kind: 'ghost' }],
+    focus: 0, cancel: null,
+  });
+  if (answer === 'carry-on') router.resumeMatch();
+  else if (answer === 'new') { setSavedMatch(null); router.startMatch(o); }
+}
+
 const router: Router = {
   go(screen: Screen) {
     // A screen with unsaved changes (the team builder) asks first, and may keep the player there.
@@ -85,29 +100,43 @@ const router: Router = {
     if (screen.name !== 'menu') armBack();
     renderScreen(ui, screen, router);
   },
-  startMatch(o: StartOptions) {
+  startMatch(o: StartOptions, resume?: Resume) {
+    // Another match was cut short: ask which to play. (Training is never saved, so it can be played while one waits.)
+    const waiting = resume || o.mode === 'training' ? null : savedMatch();
+    if (waiting) { void carryOnFirst(waiting, o); return; }
     const renderer = enterMatch();
     if (!renderer) return;
     const mode = o.mode ?? 'match';
+    const kept = mode === 'match' || mode === 'shootout';
     // The rest of the league round (or the other cup semi) is played in the background meanwhile.
     const ahead = playAhead(o);
-    match = new MatchScene(renderer, ui, { home: o.home, away: o.away, difficulty: o.difficulty, halfSeconds: o.halfSeconds, humanSide: 0, humanSide2: o.twoPlayer && mode !== 'training' ? 1 : null, mode, cpuLevel: o.cpuLevel, assist: getSettings().beginnerHelp, supers: mode === 'match' && getSettings().supers !== 'off' },
+    match = new MatchScene(renderer, ui, { home: o.home, away: o.away, difficulty: o.difficulty, halfSeconds: o.halfSeconds, humanSide: 0, humanSide2: mode === 'training' ? null : o.coop ? 0 : o.twoPlayer ? 1 : null, mode, drill: o.drill, cpuLevel: o.cpuLevel, assist: getSettings().beginnerHelp, supers: mode === 'match' && getSettings().supers !== 'off' },
       (result) => {
         match = null;
-        const stickers = recordResult(result);
         // Usually ready long before the whistle; otherwise this shows for the moment it takes.
         ui.className = 'screen-root';
         ui.innerHTML = '<div class="screen"><p class="muted">Full time! Adding up the results…</p></div>';
-        void ahead.catch(() => ({})).then((a) => router.go(finishMatch(result, o, stickers, a)));
+        void ahead.catch(() => ({})).then((a) => {
+          // Together, so a tab closed at any moment either still has the match to finish or has its result, never both.
+          if (kept) setSavedMatch(null);
+          router.go(finishMatch(result, o, recordResult(result), a));
+        });
       },
-      () => { match = null; router.go(o.tournament ? { name: 'tournament', state: o.tournament } : o.league ? { name: 'league' } : o.career ? { name: 'career' } : { name: 'menu' }); },
+      () => { match = null; if (kept) setSavedMatch(null); router.go(o.tournament ? { name: 'tournament', state: o.tournament } : o.league ? { name: 'league' } : o.career ? { name: 'career' } : { name: 'menu' }); },
       {
         weather: o.weather, starId: o.starId, occasion: occasionFor(o, mode),
+        resume: resume && { sim: resume.sim, conditions: resume.conditions },
+        onSave: kept ? keepMatch(o) : undefined,
         // A match that wins the league or the cup ends with the trophy lift.
         trophy: (r) => ahead.then((a) => trophyFor(o, r, a), () => null),
       });
     // `?debug` exposes the running match so screenshot scripts can poke at it.
     if (location.search.includes('debug')) (window as unknown as { __match?: MatchScene }).__match = match;
+  },
+  resumeMatch() {
+    const waiting = savedMatch();
+    if (waiting) router.startMatch(waiting.options, waiting);
+    else router.go({ name: 'menu' });
   },
   startTutorial() {
     // A short guided kick-about with your first team. Finishing or skipping both count as done.
@@ -137,8 +166,11 @@ initBackButton(() => {
 // Going into the background (a call, another app, a switched tab) pauses the match, so nobody comes
 // back to a goal they missed. The pause card is waiting when they return.
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && match && match.sim.phase !== 'paused') match.sim.togglePause();
+  if (!document.hidden || !match) return;
+  if (match.sim.phase !== 'paused') match.sim.togglePause();
+  match.saveNow();
 });
+window.addEventListener('pagehide', () => match?.saveNow());
 
 // First visit: straight into the tutorial (with a skip button). Everyone else lands on the menu.
 if (getSettings().tutorialDone) router.go({ name: 'menu' });

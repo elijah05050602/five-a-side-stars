@@ -146,6 +146,28 @@ test('full time works from the keyboard and the results follow', async ({ page }
   expect(errors).toEqual([]);
 });
 
+test("today's challenge starts from the lobby, and doing it wins its sticker", async ({ page }) => {
+  const errors: string[] = [];
+  // 12 January 2027 is a "Play 2 matches" day.
+  await page.clock.setFixedTime(new Date('2027-01-12T12:00:00'));
+  await toLobby(page, errors);
+  await expect(page.locator('#m-daily')).toContainText('0 of 2');
+  for (const n of [1, 2]) {
+    await page.locator('#m-daily').click();
+    await page.locator('#s-go').click();
+    await expect.poll(() => page.evaluate(() => !!(window as DebugWindow).__match)).toBe(true);
+    await page.evaluate(() => { const s = (window as DebugWindow).__match!.sim; s.phase = 'play'; s.half = 2; s.clock = s.config.halfSeconds * 2 - 0.2; });
+    await expect(page.locator('#overlay:not([hidden]) h2')).toHaveText('Full time!');
+    await page.locator('#ov-finish').click();
+    await expect(page.locator('.daily-note')).toContainText(n === 1 ? '1 of 2' : 'Daily challenge done!');
+    await page.locator('#r-menu').click();
+  }
+  await expect(page.locator('#m-daily')).toContainText('Done!');
+  await page.locator('#m-daily').click();
+  await expect(page.locator('.sticker.is-got', { hasText: 'Keep Going' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('a super skill plays its cutscene, then the match carries on', async ({ page }) => {
   const errors: string[] = [];
   await toLobby(page, errors);
@@ -293,6 +315,86 @@ test('a tap on the goal replay skips it and kicks nothing', async ({ page }) => 
   expect(errors).toEqual([]);
 });
 
+/** Stand-in voices: the test browser has none. Each line spoken is kept in window.__said, and `slow` never finishes one. */
+async function fakeVoices(page: Page, voices: { lang: string; localService: boolean }[], slow = false): Promise<void> {
+  await page.addInitScript(({ voices, slow }) => {
+    const said: { text: string; voice: string }[] = [];
+    type Line = { text: string; voice: { lang: string }; onstart?: () => void; onend?: () => void };
+    const synth = {
+      getVoices: () => voices.map((v) => ({ ...v, name: v.lang, default: false })),
+      cancel: () => undefined,
+      addEventListener: () => undefined,
+      speak: (u: Line) => { said.push({ text: u.text, voice: u.voice.lang }); setTimeout(() => { u.onstart?.(); if (!slow) u.onend?.(); }, 5); },
+    };
+    Object.defineProperty(window, 'speechSynthesis', { value: synth });
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class { constructor(public text: string) {} } });
+    (window as unknown as { __said: typeof said }).__said = said;
+  }, { voices, slow });
+}
+const said = (page: Page) => page.evaluate(() => (window as unknown as { __said: { text: string; voice: string }[] }).__said);
+
+/** Start a league from the lobby. */
+async function toLeague(page: Page): Promise<void> {
+  await page.locator('[data-nav="league"]').first().click();
+  await page.locator('#s-go').click();
+  await expect(heading(page)).toHaveText('League');
+}
+
+test('a Listen button reads the Gazette out loud with a voice on the device', async ({ page }) => {
+  const errors: string[] = [];
+  await fakeVoices(page, [{ lang: 'en-GB', localService: false }, { lang: 'en-US', localService: true }]);
+  await toLobby(page, errors);
+  await toLeague(page);
+  const headline = await page.locator('.gz-head').innerText();
+  const button = page.locator('.gazette [data-listen]');
+  await button.click();
+  await expect(button).toHaveAttribute('aria-pressed', 'false'); // it got to the end
+  const lines = await said(page);
+  const all = lines.map((l) => l.text).join(' ');
+  expect(all).toContain('The Goal Rush Gazette');
+  expect(all).toContain(headline.replace(/[^\p{L} ]/gu, '').trim().split(' ')[0]);
+  expect(all).toContain('versus');
+  expect(all).not.toMatch(/Listen|Stop|\p{Extended_Pictographic}/u);
+  expect(new Set(lines.map((l) => l.voice))).toEqual(new Set(['en-US']));
+  await expect(page.locator('.is-read')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('reading stops on a second tap, and when the player leaves the screen', async ({ page }) => {
+  const errors: string[] = [];
+  await fakeVoices(page, [{ lang: 'en-GB', localService: true }], true);
+  await toLobby(page, errors);
+  await toLeague(page);
+  const button = page.locator('.gazette [data-listen]');
+  await button.click();
+  await expect(button).toContainText('Stop');
+  await expect(page.locator('.is-read')).toHaveCount(1);
+  await button.click();
+  await expect(button).toContainText('Listen');
+  await expect(page.locator('.is-read')).toHaveCount(0);
+  await button.click();
+  await page.locator('[data-back]').first().click();
+  await page.locator('[data-nav="league"]').first().click();
+  await expect(button).toContainText('Listen');
+  // A pop-up closed part-way stops too.
+  await page.locator('.league-table .t-link').first().click();
+  const inPop = page.locator('.pop [data-listen]');
+  await inPop.click();
+  await expect(inPop).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(inPop).toHaveAttribute('aria-pressed', 'false');
+  expect(errors).toEqual([]);
+});
+
+test('with only online voices there are no Listen buttons', async ({ page }) => {
+  const errors: string[] = [];
+  await fakeVoices(page, [{ lang: 'en-GB', localService: false }]);
+  await toLobby(page, errors);
+  await toLeague(page);
+  await expect(page.locator('.gazette [data-listen]')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
 test('a cup run survives leaving the cup screen', async ({ page }) => {
   const errors: string[] = [];
   await toLobby(page, errors);
@@ -409,10 +511,106 @@ test('the career and the Hall of Fame fit a phone screen', async ({ page }) => {
   await page.locator('[data-back]').first().click();
   await page.locator('#m-career').click();
   await page.locator('[data-player]').first().click();
+  await page.locator('#c-next').click();
+  await page.locator('#c-next').click();
+  expect(await fits()).toBe(true);
   await page.locator('#c-go').click();
   await expect(heading(page)).toContainText('Career');
   await expect(page.locator('#k-hall')).toBeVisible();
   await expect(page.locator('.scrap-card')).toContainText('Scrapbook');
   expect(await fits()).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('the main buttons are in sight on a phone held sideways, and Quit match asks first', async ({ page }) => {
+  const errors: string[] = [];
+  await page.setViewportSize({ width: 667, height: 375 });
+  await toLobby(page, errors);
+  await expect(page.locator('#m-play')).toBeInViewport({ ratio: 1 });
+  await page.locator('#m-play').click();
+  await expect(page.locator('#s-go')).toBeInViewport({ ratio: 1 });
+  await page.locator('#s-go').click();
+  await expect.poll(() => page.evaluate(() => (window as DebugWindow).__match?.sim.phase)).toMatch(/kickoff|play/);
+  const phase = () => page.evaluate(() => (window as DebugWindow).__match!.sim.phase);
+  const pop = page.locator('.pop[open]');
+  await page.locator('#hud-pause').click();
+  await expect(page.locator('#ov-resume')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('#ov-quit')).toBeInViewport({ ratio: 1 });
+  // The safe answer has focus, and Enter on it goes back to the match.
+  await page.locator('#ov-quit').click();
+  await expect(pop.locator('h2')).toHaveText('Quit this match?');
+  await expect(pop.getByRole('button', { name: 'Keep playing' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(pop).toHaveCount(0);
+  await expect.poll(phase).not.toBe('paused');
+  expect(await inMatch(page)).toBe(true);
+  // Yes leaves the match.
+  await page.locator('#hud-pause').click();
+  await page.locator('#ov-quit').click();
+  await pop.getByRole('button', { name: 'Yes, quit' }).click();
+  await expect(heading(page)).toContainText('GOAL');
+  expect(errors).toEqual([]);
+});
+
+test('a career starts in three short steps, and Back goes back one', async ({ page }) => {
+  const errors: string[] = [];
+  await page.setViewportSize({ width: 375, height: 740 });
+  await toLobby(page, errors);
+  const step = page.locator('#c-step');
+  await page.locator('#m-career').click();
+  await expect(step).toHaveText('Who is your Star?');
+  // Nothing to go on to until there is a Star.
+  await expect(page.locator('#c-next')).toBeDisabled();
+  await page.locator('[data-star="create"]').click();
+  await page.locator('#c-name').fill('');
+  await expect(page.locator('#c-next')).toBeDisabled();
+  // One tap on Next is enough, straight from typing the name.
+  await page.locator('#c-name').pressSequentially('Mia');
+  await page.locator('#c-next').click();
+  await expect(step).toHaveText('Who does Mia play for?');
+  await expect(step).toBeFocused();
+  await page.locator('[data-team="club"]').click();
+  await page.locator('#c-next').click();
+  await expect(step).toHaveText('Ready to kick off?');
+  await expect(page.locator('.career-pair')).toContainText('Mia');
+  await expect(page.locator('.career-pair')).toContainText('Davao Strikers');
+  // The phone's Back button and the screen's own each go back one step, and the choices stay.
+  await page.goBack();
+  await expect(page.locator('[data-team="club"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('[data-back]').first().click();
+  await expect(page.locator('#c-name')).toHaveValue('Mia');
+  await page.locator('#c-next').click();
+  await page.locator('#c-next').click();
+  // Twists and match settings are folded away until asked for.
+  await expect(page.locator('[data-twist]')).toHaveCount(0);
+  await page.locator('#c-more').click();
+  await page.locator('[data-twist="late"]').click();
+  await page.locator('[data-len="60"]').click();
+  await expect(page.locator('#c-go')).toContainText('Under 7s');
+  await page.locator('#c-go').click();
+  await expect(page.locator('.star-card')).toContainText('Mia');
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('five-a-side-stars:v1')!));
+  expect(saved.career.twist).toBe('late');
+  expect(saved.settings.halfLengthSeconds).toBe(60);
+  expect(errors).toEqual([]);
+});
+
+test('each training game can be picked, played and scored', async ({ page }) => {
+  const errors: string[] = [];
+  await toLobby(page, errors);
+  await page.locator('#m-train').click();
+  for (const [id, name] of [['dribble', 'Dribbling'], ['passing', 'Passing'], ['keeper', 'Goalkeeping']]) {
+    await page.locator(`[data-drill="${id}"]`).click();
+    await expect(page.locator(`[data-drill="${id}"]`)).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#s-go').click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __match?: { sim: { drill?: { id: string } } } }).__match?.sim.drill?.id)).toBe(id);
+    await expect(page.locator('#hud-tip')).not.toBeEmpty();
+    await page.evaluate(() => { const s = (window as DebugWindow).__match!.sim; s.clock = s.config.halfSeconds; });
+    await page.locator('#ov-finish').click();
+    await expect(page.locator('.results-card')).toContainText(name);
+    // Play again comes back to the same game.
+    await page.locator('#r-again').click();
+    await expect(page.locator(`[data-drill="${id}"]`)).toHaveAttribute('aria-pressed', 'true');
+  }
   expect(errors).toEqual([]);
 });

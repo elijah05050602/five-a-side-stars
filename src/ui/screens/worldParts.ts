@@ -8,10 +8,14 @@ import { SEASON_AWARDS, type SeasonAward } from '../../game/seasonAwards';
 import { openPop } from '../dialog';
 import { esc } from '../hud';
 import { badgeSvg } from '../kitPreview';
+import { listenButton, sayForm } from '../readAloud';
 import { ordinal } from './shared';
 
 /** Last five results as ticks, dashes and crosses, oldest first. */
 export const formIcons = (form: string): string => [...form].map((r) => (r === 'W' ? '✅' : r === 'D' ? '➖' : '❌')).join('') || '–';
+
+/** A result's tick, dash or cross, read out as a word. */
+const resultMark = (gf: number, ga: number): string => (gf > ga ? '<span data-say="Won">✅</span>' : gf < ga ? '<span data-say="Lost">❌</span>' : '<span data-say="Drew">➖</span>');
 
 /** Names and badges for the clubs a tally mentions. */
 export type ClubLookup = (id: string) => Team | undefined;
@@ -98,10 +102,11 @@ export function openClubPage(c: CareerState, you: Team, id: string): void {
   const results = clubFixtures(c, id).map((f) => {
     const home = f.homeId === id;
     const [gf, ga] = home ? f.score! : [f.score![1], f.score![0]];
-    return `<li>${gf > ga ? '✅' : gf < ga ? '❌' : '➖'} ${gf}–${ga} ${home ? 'v' : 'at'} ${esc(name(home ? f.awayId : f.homeId))}</li>`;
+    return `<li>${resultMark(gf, ga)} ${gf}–${ga} ${home ? 'v' : 'at'} ${esc(name(home ? f.awayId : f.homeId))}</li>`;
   });
   const h = w.h2h[id];
-  const preview = `<div class="club-page">
+  const preview = `<div class="club-page" data-read>
+    ${listenButton('club page')}
     <div class="row club-head">${badgeSvg(team.badge, 48)}<div><strong>${esc(team.name)}</strong><br/><span class="muted small">Tier ${tierOf(w, id)} · ${esc(tierInfo(tierOf(w, id)).name)}</span>${id === w.rivalId ? '<br/><span class="chip chip-rival">🔥 Your rival</span>' : ''}</div></div>
     ${star ? `<p>⭐ Player to watch: <strong>${esc(star.name)}</strong> #${star.number} <span class="muted small">${POSITION_LABELS[star.position]}</span></p><div class="psc-skills">${skillKeys(star.position).map((k) => { const l = skillLabel(star.position, k); return `<span title="${esc(l.label)}">${l.emoji} <span class="stars">${starsText(star.skills[k], cap)}</span></span>`; }).join('')}</div>` : ''}
     ${club ? `<p class="small">${h ? `Your record against them: <strong>${h.w}</strong> won, <strong>${h.d}</strong> drawn, <strong>${h.l}</strong> lost (${h.gf}–${h.ga} in goals).` : 'You have not played them yet.'}</p>` : ''}
@@ -109,7 +114,7 @@ export function openClubPage(c: CareerState, you: Team, id: string): void {
     <ul class="plain-list squad-list">${team.players.map((p) => `<li>#${p.number} ${esc(p.name)} <span class="chip chip-pos chip-${p.position.toLowerCase()}">${POSITION_LABELS[p.position]}</span>${club && p.id === club.starId ? ' ⭐' : ''}</li>`).join('')}</ul>
     <h4>This season</h4>
     ${results.length ? `<ul class="plain-list">${results.join('')}</ul>` : '<p class="muted small">No matches yet.</p>'}
-    ${club?.rec.p ? `<p class="small">All career: ${club.rec.w} won, ${club.rec.d} drawn, ${club.rec.l} lost · form ${formIcons(club.rec.form)}</p>` : ''}
+    ${club?.rec.p ? `<p class="small">All career: ${club.rec.w} won, ${club.rec.d} drawn, ${club.rec.l} lost · form <span data-say="${sayForm(club.rec.form)}">${formIcons(club.rec.form)}</span></p>` : ''}
     ${club?.past.length ? `<h4>Past seasons</h4><ul class="plain-list muted small">${club.past.slice(-6).reverse().map(([si, tier, pos]) => `<li>${esc(seasonLabel(si))}: ${pos ? `${ordinal(pos)} in the ${esc(tierInfo(tier).name)}` : `rested (${esc(tierInfo(tier).name)})`}</li>`).join('')}</ul>` : ''}
   </div>`;
   void openPop<void>({ icon: '📋', title: team.name, tone: 'oops', preview, buttons: [{ label: 'Close', value: undefined, kind: 'primary' }], focus: 0, cancel: undefined });
@@ -123,9 +128,10 @@ export function openLeagueTeamPage(ls: LeagueState, you: Team, id: string): void
   const results = ls.rounds.flat().filter((f) => f.score && (f.homeId === id || f.awayId === id)).map((f) => {
     const home = f.homeId === id;
     const [gf, ga] = home ? f.score! : [f.score![1], f.score![0]];
-    return `<li>${gf > ga ? '✅' : gf < ga ? '❌' : '➖'} ${gf}–${ga} ${home ? 'v' : 'at'} ${esc(name(home ? f.awayId : f.homeId))}</li>`;
+    return `<li>${resultMark(gf, ga)} ${gf}–${ga} ${home ? 'v' : 'at'} ${esc(name(home ? f.awayId : f.homeId))}</li>`;
   });
-  const preview = `<div class="club-page">
+  const preview = `<div class="club-page" data-read>
+    ${listenButton('club page')}
     <div class="row club-head">${badgeSvg(team.badge, 48)}<div><strong>${esc(team.name)}</strong><br/><span class="muted small">${esc(tierInfo(ls.tier).name)}</span></div></div>
     <h4>Squad</h4>
     <ul class="plain-list squad-list">${team.players.map((p) => `<li>#${p.number} ${esc(p.name)} <span class="chip chip-pos chip-${p.position.toLowerCase()}">${POSITION_LABELS[p.position]}</span></li>`).join('')}</ul>

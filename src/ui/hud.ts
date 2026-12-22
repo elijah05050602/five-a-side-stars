@@ -1,8 +1,10 @@
 import type { MatchSim, Side, SimEvent, TrickKind } from '../game/sim';
 import { POSITION_LABELS, type Player } from '../data/types';
 import { wireDragSwap } from './dragSwap';
+import { askConfirm, closePop } from './dialog';
 import { soundSettings, wireSoundSettings } from './soundSettings';
 import { graphicsSettings, wireGraphicsSettings } from './graphicsSettings';
+import { DRILLS } from '../game/drills';
 import { TUTORIAL_STEPS, type TutorialCoach, type TutorialStep } from '../game/tutorial';
 import { getSettings } from '../data/storage';
 import { CAMERA_HEIGHTS, CAMERA_HEIGHT_LABELS, PORTRAIT_VIEW_LABELS, controlsSentence, firstKey, getControls, moveKeysLabel, saveControls, type CameraHeight, type PortraitView } from '../data/controls';
@@ -113,7 +115,7 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
         ${mode === 'training' ? `
         <div class="sb-team sb-home">${badgeSvg(home.badge, 30)}<span class="sb-name">${esc(home.short)}</span></div>
         <div class="sb-score sb-points"><span id="sb-h">0</span><small>pts</small></div>
-        <div class="sb-team sb-away"><span class="sb-name">🎯</span></div>
+        <div class="sb-team sb-away"><span class="sb-name">${DRILLS[sim.drill?.id ?? 'shooting'].icon}</span></div>
         <div class="sb-clock"><span id="sb-clock">0:00</span><span class="sb-half" id="sb-half">left</span></div>` : `
         <div class="sb-team sb-home">${badgeSvg(home.badge, 30)}<span class="sb-name">${esc(home.short)}</span></div>
         <div class="sb-score"><span id="sb-h">0</span><span class="sb-dash">–</span><span id="sb-a">0</span></div>
@@ -215,7 +217,8 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
       const on = sim.supersOn && side != null;
       superRows[i].hidden = !on;
       if (!on || side == null) return;
-      const ready = sim.superReady(side) ? sim.superFor(side) : null;
+      const who = (i === 0 ? sim.controlled : sim.controlled2) ?? undefined;
+      const ready = sim.superReady(side, who) ? sim.superFor(side, who) : null;
       superBars[i].style.width = `${Math.round(sim.superMeter[side] * 100)}%`;
       superRows[i].classList.toggle('is-ready', !!ready);
       const look = ready ? superLook(ready.kind, ready.p.info) : null;
@@ -257,7 +260,7 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
   const cardButtons = () => [...overlay.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled])')];
   const primary = () => overlay.querySelector<HTMLElement>('.btn-primary');
   const onCardKey = (e: KeyboardEvent) => {
-    if (overlay.hidden || !cardButtons().length || pauseKeys.has(e.code)) return;
+    if (quitPop() || overlay.hidden || !cardButtons().length || pauseKeys.has(e.code)) return;
     if (!overlay.contains(document.activeElement)) {
       if (e.key !== 'Tab' && e.key !== 'Enter' && e.key !== ' ') return;
       e.preventDefault();
@@ -271,7 +274,9 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
   let padWas = new Set<number>();
   let stickWas = 0;
   const cardPad = (s: MatchSim) => {
-    const btns = overlay.hidden ? [] : cardButtons();
+    // The "Quit this match?" box sits over the pause card, so it takes the controller while it is up.
+    const pop = quitPop();
+    const btns = pop ? [...pop.querySelectorAll<HTMLElement>('button')] : overlay.hidden ? [] : cardButtons();
     const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? [...navigator.getGamepads()].filter((g): g is Gamepad => !!g && g.connected) : [];
     const now = new Set<number>();
     let stick = 0;
@@ -289,12 +294,25 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
     if (step) { (btns[(Math.max(0, at) + step + btns.length) % btns.length] ?? btns[0]).focus(); return; }
     if (hit(0) || (hit(9) && s.phase !== 'paused')) (at >= 0 ? btns[at] : primary() ?? btns[0]).click();
   };
+  /** "Quit this match?": a stray tap must not lose a match. Tutorials skip straight away. */
+  let askingQuit = false;
+  const quitPop = () => (askingQuit ? document.querySelector<HTMLElement>('.pop[open]') : null);
+  const askQuit = async (s: MatchSim) => {
+    if (mode === 'tutorial') { cb.onQuit(); return; }
+    const what = mode === 'training' ? 'training' : mode === 'shootout' ? 'shoot-out' : 'match';
+    askingQuit = true;
+    const yes = await askConfirm({ icon: '🚪', tone: 'warn', title: mode === 'training' ? 'Stop training?' : `Quit this ${what}?`, body: `This ${mode === 'training' ? 'session' : what} will end now and will not count.`, yes: mode === 'training' ? 'Yes, stop' : 'Yes, quit', no: 'Keep playing' });
+    askingQuit = false;
+    if (s.phase !== 'paused') return;
+    if (yes) cb.onQuit(); else cb.onResume();
+  };
   /** Put focus on a new card's main button, so Enter, Space or a controller's A press it straight away. */
   const focusCard = () => primary()?.focus({ preventScroll: true });
 
   const pensH = root.querySelector<HTMLElement>('#pens-h');
   const pensA = root.querySelector<HTMLElement>('#pens-a');
   let bannerTimer = 0;
+  let drillMoved = false;
   let lastPhase = '';
   let lastPens = -1;
   let lastTaking: number | null = null;
@@ -333,7 +351,7 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
     const byId = new Map(everyone.map((p) => [p.id, p]));
     const benchNow = everyone.filter((p) => !c.plan.includes(p.id));
     const changes = c.plan.filter((id, i) => id !== onPitch[i].id).length;
-    const two = s.config.humanSide2 != null;
+    const two = s.config.humanSide2 != null && !s.coop; // on one team they share the bench
     const tile = (pl: Player, where: string, coming: '' | 'on' | 'off', gloves: boolean) => {
       const energy = Math.round(s.energyOf(pl.id) * 100);
       return `<button class="subs-player ${c.picked === pl.id ? 'is-picked' : ''} ${coming ? `is-${coming}` : ''}" data-swap="${esc(pl.id)}" data-swap-instant data-pick="${esc(pl.id)}" data-swap-label="${pl.number} ${esc(pl.name)}" aria-pressed="${c.picked === pl.id}"
@@ -429,14 +447,18 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
   /** Buttons on the pause card to open each human team's subs card. */
   const subsButtons = (s: MatchSim) => {
     if (mode !== 'match' || !cb.onSubs) return '';
-    const sides = [s.config.humanSide, s.config.humanSide2].filter((x): x is Side => x != null && s.canSub(x));
+    const sides = [s.config.humanSide, s.coop ? null : s.config.humanSide2].filter((x): x is Side => x != null && s.canSub(x));
     if (!sides.length) return '';
-    const two = s.config.humanSide2 != null;
+    const two = s.config.humanSide2 != null && !s.coop; // on one team they share the bench
     return `<div class="row">${sides.map((side) => `<button class="btn btn-ghost" data-subs="${side}">🔁 ${two ? `P${side === s.config.humanSide ? 1 : 2} subs` : 'Make a sub'}${s.pendingSubs[side].size ? ' (ready)' : ''}</button>`).join('')}</div>`;
   };
 
   const renderOverlay = (s: MatchSim) => {
-    if (s.phase !== 'paused') closeSubs();
+    if (s.phase !== 'paused') {
+      closeSubs();
+      // Start on a controller carries on with the match: the quit box goes with the pause card.
+      if (askingQuit) closePop();
+    }
     if (s.phase === 'paused' && subs) { renderSubs(s); return; }
     if (s.phase === 'paused') {
       overlay.hidden = false;
@@ -448,9 +470,9 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
             : mode === 'shootout'
             ? '<p class="muted">Taking a penalty: hold shoot to power up, aim with the stick, release to kick. In goal: push left or right to dive.</p>'
             : mode === 'training'
-              ? '<p class="muted">Collect the ball, run at goal and hold shoot to power up. Hard shots that fly in are worth 2 points.</p>'
+              ? s.drill ? `<p class="muted">${esc(DRILLS[s.drill.id].blurb)}</p>` : '<p class="muted">Collect the ball, run at goal and hold shoot to power up. Hard shots that fly in are worth 2 points.</p>'
               : s.config.humanSide2 != null
-                ? `<p class="muted"><strong>Player 1:</strong> ${esc(controlsSentence('p1'))}.<br/><strong>Player 2:</strong> ${esc(controlsSentence('p2'))}.</p>`
+                ? `<p class="muted">${s.coop ? 'You are on the same team, so pass to each other!<br/>' : ''}<strong>Player 1:</strong> ${esc(controlsSentence('p1'))}.<br/><strong>Player 2:</strong> ${esc(controlsSentence('p2'))}.</p>`
                 : touch
                   ? '<p class="muted">Drag the stick to run, hold Shoot to power up, then let go. The orange ring marks your player.</p>'
                   : `<p class="muted">${esc(controlsSentence('solo'))}. Hold shoot to power up, then let go. A controller works too. The orange ring and arrow mark your player; the small rings show each team's colour.</p>`}
@@ -458,7 +480,7 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
           ${cameraPicker()}
           ${soundSettings()}
           ${graphicsSettings(true)}
-          <div class="row">
+          <div class="row overlay-actions">
             <button class="btn btn-primary" id="ov-resume">Keep playing</button>
             <button class="btn btn-ghost" id="ov-quit">${mode === 'tutorial' ? 'Skip tutorial' : 'Quit match'}</button>
           </div>
@@ -478,7 +500,7 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
         cb.onCamera?.();
       }));
       overlay.querySelector('#ov-full')?.addEventListener('click', () => { toggleFullscreen(); });
-      overlay.querySelector('#ov-quit')!.addEventListener('click', () => cb.onQuit());
+      overlay.querySelector('#ov-quit')!.addEventListener('click', () => { void askQuit(s); });
       focusCard();
     } else if (s.phase === 'halftime') {
       overlay.hidden = false;
@@ -622,11 +644,12 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
           lastTaking = so.taking;
           const human = s.isHuman(so.taking);
           const humanKeeper = s.isHuman((1 - so.taking) as 0 | 1);
-          tip.textContent = s.phase === 'setpiece' ? (human ? `${s.teams[so.taking].short} to take: hold shoot, aim, release!` : humanKeeper ? 'You are in goal: push left or right to dive!' : `${s.teams[so.taking].short} to take…`) : '';
+          const up = s.coop ? (s.controlled2 ? 'Player 2' : 'Player 1') : null; // two on one team take turns
+          tip.textContent = s.phase === 'setpiece' ? (human ? `${up ?? s.teams[so.taking].short} to take: hold shoot, aim, release!` : humanKeeper ? `${up ? `${up} is` : 'You are'} in goal: push left or right to dive!` : `${s.teams[so.taking].short} to take…`) : '';
         }
       }
       if (s.controlled) {
-        playerLabel.textContent = `#${s.controlled.info.number} ${s.controlled.info.name}`;
+        playerLabel.textContent = `${s.coop ? 'P1 · ' : ''}#${s.controlled.info.number} ${s.controlled.info.name}`;
         playerBox.style.display = '';
         barStamina.style.width = `${Math.round(s.controlled.stamina * 100)}%`;
         // One power bar: red while a shot is powered up, blue while a pass is.
@@ -675,6 +698,10 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
           announce(`Goal for ${team.name}! ${ev.player.name}${own ? ', own goal' : ''}. ${scoreLine(s)}.`);
           if (mode !== 'training') celebrate(root, team.kit, ev.side!);
           confetti(root, team.kit.shirt, team.kit.shirt2);
+        } else if (ev.type === 'drill') {
+          const plus = ev.points ? `+${ev.points}` : '';
+          showBanner(`<div class="save-text">${esc([ev.text, plus].filter(Boolean).join(' '))}</div>`, ev.text ? 1300 : 600);
+          if (ev.text) announce(`${ev.text} ${plus}`);
         } else if (ev.type === 'save') {
           showBanner(`<div class="save-text">${pickLine(SAVE_LINES)} Great save, ${esc(ev.player?.name ?? 'keeper')}!</div>`, 1200);
           if (said) say(said);
@@ -715,6 +742,12 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
           : mine.kind === 'goalkick' ? `Goal kick: hold ${keys.shoot} to boot it, or ${keys.pass} to a team-mate`
           : mine.kind === 'freekick' ? `Free kick: aim, then hold ${keys.shoot} to shoot or ${keys.pass} to pass`
           : `Penalty: aim, hold ${keys.shoot} and let go!`;
+        if (tip.textContent !== text) tip.textContent = text;
+      }
+      if (s.drill) {
+        // Say what to do at the start, then keep out of the way of the messages.
+        if (events.some((ev) => ev.type === 'drill')) drillMoved = true;
+        const text = s.clock < 8 && !drillMoved ? DRILLS[s.drill.id].tip(touch ? 'tap Pass' : `press ${tipKeys('solo').pass}`) : '';
         if (tip.textContent !== text) tip.textContent = text;
       }
       if (s.phase !== lastPhase) {

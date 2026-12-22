@@ -474,6 +474,7 @@ input[type='checkbox']:checked { background-color: var(--yellow); background-ima
 .ft-trophy { font-weight: 800; color: var(--navy); margin: 4px 0 8px; }
 /* The star meter: a bar for keyboard and controller players, a ring round the Trick button on a touch screen. */
 .bar-fill.bar-super { background: linear-gradient(90deg, #ffb703, #ffd23f, #fff3a0); }
+.bar-super-row[hidden] { display: none; }
 .bar-super-row.is-ready .bar-label { color: #ffd23f; }
 .bar-super-row.is-ready .bar-track { box-shadow: 0 0 10px 2px rgba(255,210,63,0.9); animation: sc-ready 0.6s ease-in-out infinite alternate; }
 @keyframes sc-ready { from { filter: brightness(1); } to { filter: brightness(1.35); } }
@@ -501,6 +502,12 @@ input[type='checkbox']:checked { background-color: var(--yellow); background-ima
 /* ---------- Phase 4: modes, cup, stickers ---------- */
 .mode-blurb { max-width: 640px; margin: 0 auto 14px; text-align: center; color: var(--navy); opacity: .85; font-size: 1.05rem; }
 .vs-solo { justify-content: center; }
+.hud-training .hud-tip:not(:empty) { padding: 8px 16px; border-radius: 14px; background: rgba(13,28,45,.72); }
+.hud-training .hud-tip { top: 84px; width: max-content; max-width: min(90vw, 560px); }
+.vs-solo > .vs-card:only-child { grid-column: 1 / -1; justify-self: center; width: min(100%, 480px); }
+.drill-pick { max-width: 640px; margin: 0 auto 14px; text-align: center; }
+.drill-pick .pills { justify-content: center; }
+.drill-pick p { margin: 10px 0 0; }
 .cup-marks { font-size: 2rem; justify-content: center; }
 .small { font-size: .85rem; }
 .icon-tile.is-locked { opacity: .45; position: relative; cursor: not-allowed; }
@@ -717,6 +724,7 @@ body:has(.lobby-root)::before { display: none; }
 .portal { display: flex; align-items: center; gap: 12px; text-align: left; cursor: pointer; font-family: var(--font); color: var(--navy); border: 3px solid var(--navy); border-radius: 22px; padding: 12px 14px; background: var(--white); box-shadow: var(--drop-lg), 0 12px 24px rgba(27,42,65,0.25); transition: transform 0.1s ease, box-shadow 0.1s ease; min-height: 86px; }
 @media (hover: hover) { .portal:hover { transform: translateY(-3px); } }
 .portal:active { transform: translateY(5px); box-shadow: 0 1px 0 var(--navy) !important; }
+.portal-carry-on { width: 100%; }
 .portal-icon { width: 50px; height: 50px; flex: none; border-radius: 50%; background: rgba(255,255,255,0.9); border: 2.5px solid var(--navy); display: grid; place-items: center; font-size: 26px; }
 .portal-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
 .portal-text small { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -752,6 +760,22 @@ kbd { font-family: var(--font); font-weight: 700; font-size: 12px; background: v
   .page-title { font-size: 24px; }
 }
 @media (max-width: 480px) { .portal-grid { grid-template-columns: 1fr; } .portal { min-height: 0; } }
+/* Phone on its side: the title on one small line and no mascot, so Quick Match is in sight straight away. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .lobby { gap: 10px; }
+  .hero { margin-top: 0; }
+  .title { flex-direction: row; gap: 0.3em; }
+  .title-goal, .title-rush { font-size: 40px; margin: 0; text-shadow: 0 2px 0 var(--navy), 0 4px 0 var(--navy), 0 6px 0 var(--navy); }
+  .lobby .ribbon, .lobby .mascot { display: none; }
+  .stage { grid-template-columns: 1fr; }
+  .portals { gap: 12px; }
+  .launcher { grid-template-columns: auto 1fr auto; padding: 10px 18px; border-radius: 24px; }
+  .launcher-bolt { width: 48px; height: 48px; font-size: 24px; }
+  .launcher-go { grid-column: auto; }
+  .portal-grid { grid-template-columns: repeat(3, 1fr); }
+  /* Match Setup is longer than the screen: Kick Off stays in sight at the bottom. */
+  .setup .btn-kickoff { position: sticky; bottom: 10px; z-index: 2; min-height: 54px; font-size: 21px; padding: 8px 24px; }
+}
 
 /* Cup screen hero: key art banner above the bracket */
 .cup-hero { position: relative; overflow: hidden; border-radius: 26px; border: var(--stroke); box-shadow: var(--drop-lg); min-height: 180px; background: #102033 url('/art/keyart.jpg') center / cover no-repeat; color: var(--white); display: flex; align-items: flex-end; padding: 16px 20px; }
@@ -931,7 +955,7 @@ kbd { font-family: var(--font); font-weight: 700; font-size: 12px; background: v
   .goal-sub { font-size: 18px; }
   .save-text { font-size: 24px; }
   .overlay { overflow-y: auto; align-items: flex-start; padding: 10px 0; }
-  .overlay-card { margin: auto; padding: 12px 18px; gap: 8px; }
+  .overlay-card { margin: auto; padding: 12px 20px; gap: 8px; }
   .overlay-card h2 { font-size: 28px; }
   .tut-card { top: 6px; }
 }
@@ -975,6 +999,9 @@ kbd { font-family: var(--font); font-weight: 700; font-size: 12px; background: v
   .overlay-card .mix-row input[type="range"] { flex: none; width: 120px; }
   .overlay-card .mix-toggle { font-size: 13px; }
 }
+/* The pause card scrolls when it is taller than the screen; Keep playing and Quit stay in sight at its foot. */
+.overlay-card:has(> .overlay-actions) { padding-bottom: 0; }
+.overlay-actions { position: sticky; bottom: 0; z-index: 1; align-self: stretch; justify-content: center; margin: 0 -20px; padding: 10px 20px 14px; background: var(--white); border-top: 2px solid var(--surface-high); }
 
 /* ---------- Keyboard focus ---------- */
 /* A white ring inside a navy ring: one of the two always stands out, on white cards, bright fills and the dark stadium.
@@ -1005,7 +1032,7 @@ kbd { font-family: var(--font); font-weight: 700; font-size: 12px; background: v
 @keyframes sticker-shine { from { background-position: 120% 0; } to { background-position: -120% 0; } }
 @media (prefers-reduced-motion: reduce) { .sticker.is-shiny::after { animation: none; } }
 
-/* Career start: choose or create your Star, then a team */
+/* Career start: your Star, then a team, then kick off, a step at a time */
 .career-start .options { display: flex; flex-direction: column; gap: 14px; width: 100%; max-width: 900px; margin: 14px auto 0; }
 .career-start .options h3 { margin: 0; }
 .career-start .field select { max-width: 360px; }
@@ -1016,6 +1043,34 @@ kbd { font-family: var(--font); font-weight: 700; font-size: 12px; background: v
 .team-choice.is-active { border-color: var(--navy); background: #fff3c4; box-shadow: var(--drop); }
 .career-start .btn-kickoff { display: block; margin: 16px auto 0; }
 .career-start .btn-kickoff:disabled { opacity: .5; cursor: default; }
+.career-steps { list-style: none; display: flex; justify-content: center; gap: 8px; margin: 0 auto; padding: 0; }
+.career-steps li { display: flex; align-items: center; gap: 8px; padding: 4px 14px 4px 4px; border-radius: 999px; border: 2.5px solid var(--navy); background: #d6e2f5; color: var(--navy); font-weight: 700; }
+.career-steps .step-dot { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--white); }
+.career-steps .is-done { background: #d9f7e5; }
+.career-steps [aria-current] { background: var(--yellow); }
+.career-step-title { margin: 14px 0 0; text-align: center; font-size: 28px; line-height: 1.15; overflow-wrap: anywhere; text-shadow: 0 3px 0 var(--navy), 0 0 14px rgba(13, 28, 45, .6); outline: none; }
+/* Next stays in reach of a thumb while a long squad scrolls behind it. */
+.career-next { position: sticky; bottom: 10px; z-index: 2; margin-top: 16px; }
+.career-next .btn-kickoff { margin-top: 0; }
+.career-next .btn-kickoff:disabled { opacity: 1; background: #d5dbe5; color: #4d5b74; }
+.career-start .star-pick-btn.is-suggested { background: var(--yellow); border-color: var(--navy); }
+.career-start .fold-btn { display: block; margin: 14px auto 0; }
+.career-start .options .fold-btn { margin: 0; align-self: flex-start; }
+.career-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.career-pair > div { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; text-align: center; font-size: 20px; overflow-wrap: anywhere; }
+.career-start .age-ladder { justify-content: center; }
+.career-start .options > p { margin: 0; }
+.career-start .age-ladder + p { text-align: center; }
+@media (max-width: 640px) {
+  .career-start .star-pick-grid, .career-start .team-choices { grid-template-columns: 1fr 1fr; }
+  .career-start .star-pick-btn { padding: 8px; gap: 8px; min-width: 0; }
+  .career-start .star-pick-btn > span { min-width: 0; overflow-wrap: anywhere; }
+  .career-start .options > .pills .pill { padding: 6px 10px; font-size: 15px; }
+  .career-steps li { padding-right: 10px; font-size: 15px; }
+  .career-step-title { font-size: 24px; }
+  .career-start .age-ladder { gap: 3px; font-size: 13px; }
+  .career-start .rung-age { padding: 3px 7px; }
+}
 
 /* ---------- The Goal Rush Gazette ---------- */
 .gazette { max-width: 900px; margin: 0 auto 14px; background: #fffdf5; border: 2.5px solid var(--navy); font-family: var(--font); }
@@ -1115,3 +1170,34 @@ kbd { font-family: var(--font); font-weight: 700; font-size: 12px; background: v
 .cab-item.is-star small { color: var(--navy); font-weight: 800; }
 .cab-emoji { font-size: 30px; }
 .cab-empty { margin: 0; padding: 6px 0; border-bottom: 6px solid #e2d3c0; }
+
+/* Daily challenge: a strip on the lobby under Quick Match, a line on the results, and its own part of the album */
+.daily { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; cursor: pointer; font-family: var(--font); color: var(--navy); border: 3px solid var(--navy); border-radius: 22px; padding: 10px 14px; background: linear-gradient(135deg, #fff 0, #fff3c4 100%); box-shadow: var(--drop-lg); transition: transform 0.1s ease, box-shadow 0.1s ease; }
+.daily.is-done { background: linear-gradient(135deg, #fff 0, #d9fbe7 100%); }
+@media (hover: hover) { .daily:hover { transform: translateY(-3px); } }
+.daily:active { transform: translateY(5px); box-shadow: 0 1px 0 var(--navy); }
+.daily-go { flex: none; background: var(--navy); color: var(--yellow); border-radius: 999px; padding: 8px 16px; font-weight: 700; font-size: 15px; white-space: nowrap; }
+.daily-far { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
+.daily-far .mini-bar { width: 120px; margin-top: 0; }
+.daily-note p { margin: 0; }
+.daily-note .daily-far { margin-left: 6px; }
+.album-part { text-align: center; margin: 18px 0 0; color: var(--white); text-shadow: 0 3px 0 var(--navy); }
+
+/* ---------- "Listen" buttons (src/ui/readAloud.ts) ---------- */
+/* Hidden until the device turns out to have a voice to read with. */
+.listen-btn { display: none; }
+.can-listen .listen-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; float: right; margin: 0 0 6px 10px;
+  min-height: 44px; min-width: 104px; padding: 4px 14px; font: 700 15px var(--font); text-transform: none; letter-spacing: 0; white-space: nowrap;
+  color: var(--navy); background: #e3f0ff; border: 2.5px solid var(--navy); border-radius: 999px; box-shadow: 0 3px 0 var(--navy); cursor: pointer;
+}
+.can-listen .listen-btn:active { transform: translateY(3px); box-shadow: none; }
+.can-listen .listen-btn[aria-pressed='true'] { background: var(--yellow); }
+.results-card > .listen-btn { align-self: flex-end; margin: 0; }
+.can-listen .gazette-mast { flex-wrap: wrap; align-items: center; }
+.gazette-mast .listen-btn { margin: 0 0 0 auto; }
+/* Beside the headline rather than above it, where there is room. */
+@media (min-width: 641px) { .results-card > .listen-btn { margin-bottom: -58px; } }
+/* The line being read, so a child can follow along. */
+.is-read { background: #ffe98a; border-radius: 8px; box-shadow: 0 0 0 4px #ffe98a; }
+@media print { .can-listen .listen-btn { display: none; } }

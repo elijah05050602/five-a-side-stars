@@ -1,9 +1,12 @@
 import { getTournament } from '../data/storage';
 import type { Difficulty, Team } from '../data/types';
 import type { MatchResult, SimMode } from '../game/MatchScene';
+import type { DrillId } from '../game/drills';
 import type { WeatherChoice } from '../game/Weather';
+import type { Resume } from '../game/savedMatch';
 import type { TournamentState } from '../game/tournament';
 import { renderControls } from './controlsScreen';
+import { stopReading } from './readAloud';
 import { state, wire } from './screens/shared';
 import type { ResultSummary } from './screens/results';
 import { renderMenu } from './screens/menu';
@@ -27,8 +30,13 @@ export interface StartOptions {
   away: Team;
   difficulty: Difficulty;
   halfSeconds: number;
+  /** Two players against each other: player 2 is the away side. */
   twoPlayer?: boolean;
+  /** Two players together on the home side, against the computer. */
+  coop?: boolean;
   mode?: SimMode;
+  /** Training: which game. */
+  drill?: DrillId;
   tournament?: TournamentState;
   /** League match: the result feeds the saved league table. */
   league?: boolean;
@@ -45,7 +53,10 @@ export interface StartOptions {
 
 export interface Router {
   go(screen: Screen): void;
-  startMatch(o: StartOptions): void;
+  /** Kick off. If another match was cut short, it asks first which one to play; `resume` carries that one on. */
+  startMatch(o: StartOptions, resume?: Resume): void;
+  /** Carry on the match that was cut short, from where it had got to. */
+  resumeMatch(): void;
   /** The guided first-time kick-about. */
   startTutorial(): void;
 }
@@ -56,7 +67,7 @@ export type Screen =
   | { name: 'menu' }
   | { name: 'teams' }
   | { name: 'builder'; teamId?: string }
-  | { name: 'setup'; homeId?: string; mode?: SetupMode }
+  | { name: 'setup'; homeId?: string; mode?: SetupMode; drill?: DrillId }
   | { name: 'results'; result: MatchResult; summary: ResultSummary; tournament?: TournamentState; league?: boolean; career?: boolean }
   /** The cup in the save when no state is given. */
   | { name: 'tournament'; state?: TournamentState }
@@ -71,6 +82,7 @@ export type Screen =
 
 /** Tear down the current screen (its window listeners included). Matches call this before they start. */
 export function leaveScreen(): void {
+  stopReading();
   state.cleanup?.();
   state.cleanup = null;
   state.onEscape = null;
@@ -110,7 +122,7 @@ function drawScreen(root: HTMLElement, screen: Screen, router: Router): void {
     case 'menu': return renderMenu(root, router);
     case 'teams': return renderTeams(root, router);
     case 'builder': return renderBuilder(root, router, screen.teamId);
-    case 'setup': return renderSetup(root, router, screen.homeId, screen.mode ?? 'match');
+    case 'setup': return renderSetup(root, router, screen.homeId, screen.mode ?? 'match', screen.drill);
     case 'results': return renderResults(root, router, screen.result, screen.summary, screen.tournament, screen.league, screen.career);
     case 'tournament': {
       const cup = screen.state ?? getTournament();

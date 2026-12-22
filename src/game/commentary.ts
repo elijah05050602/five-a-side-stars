@@ -226,6 +226,16 @@ export class Commentator {
 
   constructor(private readonly conditions: Conditions = { weather: 'clear', time: 'day' }, private readonly rng: () => number = Math.random) {}
 
+  /** Carrying on a saved match: remember who has scored and who has been behind, so a third goal is still a hat-trick. */
+  catchUp(sim: MatchSim): void {
+    const score: [number, number] = [0, 0];
+    for (const g of sim.goals) {
+      score[g.side]++;
+      if (!g.ownGoal) this.goalsBy.set(g.scorer.id, (this.goalsBy.get(g.scorer.id) ?? 0) + 1);
+      for (const s of [0, 1] as const) this.down[s] = Math.max(this.down[s], score[1 - s] - score[s]);
+    }
+  }
+
   private teamName(sim: MatchSim, side: Side): string { return sim.teams[side].name; }
 
   private say(key: LineKey, vars: Record<string, string | number>, score?: readonly [number, number]): string {
@@ -325,6 +335,7 @@ export class Commentator {
       }
       case 'fulltime': {
         const [h, a] = sim.score;
+        if (sim.drill) return `Time is up! ${sim.trainingPoints} points. Great work!`; // the recorded lines are about shooting
         if (sim.mode === 'training') return this.say('trainingOver', { points: sim.trainingPoints });
         if (sim.mode === 'shootout') return this.say('shootoutOver', { winner: this.teamName(sim, h > a ? 0 : 1), score: h > a ? `${h}-${a}` : `${a}-${h}` });
         if (h === a) return this.say('fulltimeDraw', { score: scoreText(sim.score) }, sim.score);
@@ -339,6 +350,7 @@ export class Commentator {
 
   /** Call every frame: resolves watched shots and fills quiet spells. */
   onFrame(sim: MatchSim, dt: number): string | null {
+    if (sim.drill) return null; // its own messages say how it is going
     const rng = this.rng;
     if (this.watch && sim.mode !== 'shootout') {
       const w = this.watch;
@@ -394,7 +406,7 @@ export class Commentator {
   private quietLine(sim: MatchSim): string {
     const rng = this.rng;
     const roll = rng();
-    if (!this.saidTwoPlayer && sim.config.humanSide2 != null && roll < 0.5) { this.saidTwoPlayer = true; return this.say('twoPlayer', {}); }
+    if (!this.saidTwoPlayer && sim.config.humanSide2 != null && !sim.coop && roll < 0.5) { this.saidTwoPlayer = true; return this.say('twoPlayer', {}); }
     if (roll < 0.22) {
       if (this.conditions.weather === 'rain') return this.say('quietRain', {});
       if (this.conditions.weather === 'snow') return this.say('quietSnow', {});

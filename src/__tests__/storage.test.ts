@@ -200,6 +200,18 @@ describe('a damaged save never costs the rest of it', () => {
     return { ...save, ...extra };
   };
 
+  it('starts the training game bests empty for an older save, and drops ones that make no sense', () => {
+    const save = goodSave();
+    localStorage.setItem(KEY, JSON.stringify(save));
+    reloadSave();
+    expect(getProgress().drillBests).toEqual({});
+    expect(getProgress().trainingBest).toBe(12);
+    save.progress.drillBests = { dribble: 21, passing: 'lots', juggling: 4 };
+    localStorage.setItem(KEY, JSON.stringify(save));
+    reloadSave();
+    expect(getProgress().drillBests).toEqual({ dribble: 21 });
+  });
+
   it('drops only the broken team, keeps a backup, and keeps the stickers and the league', () => {
     const save = goodSave();
     save.teams.push({ ...save.teams[1], id: 'broken', players: undefined });
@@ -333,6 +345,19 @@ describe('the cup and the motion setting live in the save', () => {
     const done = { ...getTournament()!, stage: 'done' as const };
     setTournament(done);
     expect(cupInProgress()).toBe(false);
+  });
+
+  it('remembers a cup two players are in together, and an older cup without the choice still loads', () => {
+    resetAll();
+    setTournament(createTournament(getTeams()[0], 'normal', 60, false, undefined, true));
+    reloadSave();
+    expect(getTournament()?.coop).toBe(true);
+    const old = createTournament(getTeams()[0], 'normal', 60);
+    delete old.coop;
+    setTournament(old);
+    reloadSave();
+    expect(getTournament()?.semis[0].home.id).toBe(getTeams()[0].id);
+    expect(getTournament()?.coop).toBe(false);
   });
 
   it('deleting the cup team ends the cup', () => {
