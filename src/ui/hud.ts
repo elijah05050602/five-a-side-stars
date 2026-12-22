@@ -1,6 +1,7 @@
 import type { MatchSim, Side, SimEvent, TrickKind } from '../game/sim';
 import { POSITION_LABELS, type Player } from '../data/types';
 import { wireDragSwap } from './dragSwap';
+import { askConfirm, closePop } from './dialog';
 import { soundSettings, wireSoundSettings } from './soundSettings';
 import { graphicsSettings, wireGraphicsSettings } from './graphicsSettings';
 import { TUTORIAL_STEPS, type TutorialCoach, type TutorialStep } from '../game/tutorial';
@@ -257,7 +258,7 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
   const cardButtons = () => [...overlay.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled])')];
   const primary = () => overlay.querySelector<HTMLElement>('.btn-primary');
   const onCardKey = (e: KeyboardEvent) => {
-    if (overlay.hidden || !cardButtons().length || pauseKeys.has(e.code)) return;
+    if (quitPop() || overlay.hidden || !cardButtons().length || pauseKeys.has(e.code)) return;
     if (!overlay.contains(document.activeElement)) {
       if (e.key !== 'Tab' && e.key !== 'Enter' && e.key !== ' ') return;
       e.preventDefault();
@@ -271,7 +272,9 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
   let padWas = new Set<number>();
   let stickWas = 0;
   const cardPad = (s: MatchSim) => {
-    const btns = overlay.hidden ? [] : cardButtons();
+    // The "Quit this match?" box sits over the pause card, so it takes the controller while it is up.
+    const pop = quitPop();
+    const btns = pop ? [...pop.querySelectorAll<HTMLElement>('button')] : overlay.hidden ? [] : cardButtons();
     const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? [...navigator.getGamepads()].filter((g): g is Gamepad => !!g && g.connected) : [];
     const now = new Set<number>();
     let stick = 0;
@@ -288,6 +291,18 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
     const at = btns.indexOf(document.activeElement as HTMLElement);
     if (step) { (btns[(Math.max(0, at) + step + btns.length) % btns.length] ?? btns[0]).focus(); return; }
     if (hit(0) || (hit(9) && s.phase !== 'paused')) (at >= 0 ? btns[at] : primary() ?? btns[0]).click();
+  };
+  /** "Quit this match?": a stray tap must not lose a match. Tutorials skip straight away. */
+  let askingQuit = false;
+  const quitPop = () => (askingQuit ? document.querySelector<HTMLElement>('.pop[open]') : null);
+  const askQuit = async (s: MatchSim) => {
+    if (mode === 'tutorial') { cb.onQuit(); return; }
+    const what = mode === 'training' ? 'training' : mode === 'shootout' ? 'shoot-out' : 'match';
+    askingQuit = true;
+    const yes = await askConfirm({ icon: '🚪', tone: 'warn', title: mode === 'training' ? 'Stop training?' : `Quit this ${what}?`, body: `This ${mode === 'training' ? 'session' : what} will end now and will not count.`, yes: mode === 'training' ? 'Yes, stop' : 'Yes, quit', no: 'Keep playing' });
+    askingQuit = false;
+    if (s.phase !== 'paused') return;
+    if (yes) cb.onQuit(); else cb.onResume();
   };
   /** Put focus on a new card's main button, so Enter, Space or a controller's A press it straight away. */
   const focusCard = () => primary()?.focus({ preventScroll: true });
@@ -436,7 +451,11 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
   };
 
   const renderOverlay = (s: MatchSim) => {
-    if (s.phase !== 'paused') closeSubs();
+    if (s.phase !== 'paused') {
+      closeSubs();
+      // Start on a controller carries on with the match: the quit box goes with the pause card.
+      if (askingQuit) closePop();
+    }
     if (s.phase === 'paused' && subs) { renderSubs(s); return; }
     if (s.phase === 'paused') {
       overlay.hidden = false;
@@ -458,7 +477,7 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
           ${cameraPicker()}
           ${soundSettings()}
           ${graphicsSettings(true)}
-          <div class="row">
+          <div class="row overlay-actions">
             <button class="btn btn-primary" id="ov-resume">Keep playing</button>
             <button class="btn btn-ghost" id="ov-quit">${mode === 'tutorial' ? 'Skip tutorial' : 'Quit match'}</button>
           </div>
@@ -478,7 +497,7 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
         cb.onCamera?.();
       }));
       overlay.querySelector('#ov-full')?.addEventListener('click', () => { toggleFullscreen(); });
-      overlay.querySelector('#ov-quit')!.addEventListener('click', () => cb.onQuit());
+      overlay.querySelector('#ov-quit')!.addEventListener('click', () => { void askQuit(s); });
       focusCard();
     } else if (s.phase === 'halftime') {
       overlay.hidden = false;

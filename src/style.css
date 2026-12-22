@@ -752,6 +752,22 @@ kbd { font-family: var(--font); font-weight: 700; font-size: 12px; background: v
   .page-title { font-size: 24px; }
 }
 @media (max-width: 480px) { .portal-grid { grid-template-columns: 1fr; } .portal { min-height: 0; } }
+/* Phone on its side: the title on one small line and no mascot, so Quick Match is in sight straight away. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .lobby { gap: 10px; }
+  .hero { margin-top: 0; }
+  .title { flex-direction: row; gap: 0.3em; }
+  .title-goal, .title-rush { font-size: 40px; margin: 0; text-shadow: 0 2px 0 var(--navy), 0 4px 0 var(--navy), 0 6px 0 var(--navy); }
+  .lobby .ribbon, .lobby .mascot { display: none; }
+  .stage { grid-template-columns: 1fr; }
+  .portals { gap: 12px; }
+  .launcher { grid-template-columns: auto 1fr auto; padding: 10px 18px; border-radius: 24px; }
+  .launcher-bolt { width: 48px; height: 48px; font-size: 24px; }
+  .launcher-go { grid-column: auto; }
+  .portal-grid { grid-template-columns: repeat(3, 1fr); }
+  /* Match Setup is longer than the screen: Kick Off stays in sight at the bottom. */
+  .setup .btn-kickoff { position: sticky; bottom: 10px; z-index: 2; min-height: 54px; font-size: 21px; padding: 8px 24px; }
+}
 
 /* Cup screen hero: key art banner above the bracket */
 .cup-hero { position: relative; overflow: hidden; border-radius: 26px; border: var(--stroke); box-shadow: var(--drop-lg); min-height: 180px; background: #102033 url('/art/keyart.jpg') center / cover no-repeat; color: var(--white); display: flex; align-items: flex-end; padding: 16px 20px; }
@@ -931,7 +947,7 @@ kbd { font-family: var(--font); font-weight: 700; font-size: 12px; background: v
   .goal-sub { font-size: 18px; }
   .save-text { font-size: 24px; }
   .overlay { overflow-y: auto; align-items: flex-start; padding: 10px 0; }
-  .overlay-card { margin: auto; padding: 12px 18px; gap: 8px; }
+  .overlay-card { margin: auto; padding: 12px 20px; gap: 8px; }
   .overlay-card h2 { font-size: 28px; }
   .tut-card { top: 6px; }
 }
@@ -975,6 +991,9 @@ kbd { font-family: var(--font); font-weight: 700; font-size: 12px; background: v
   .overlay-card .mix-row input[type="range"] { flex: none; width: 120px; }
   .overlay-card .mix-toggle { font-size: 13px; }
 }
+/* The pause card scrolls when it is taller than the screen; Keep playing and Quit stay in sight at its foot. */
+.overlay-card:has(> .overlay-actions) { padding-bottom: 0; }
+.overlay-actions { position: sticky; bottom: 0; z-index: 1; align-self: stretch; justify-content: center; margin: 0 -20px; padding: 10px 20px 14px; background: var(--white); border-top: 2px solid var(--surface-high); }
 
 /* ---------- Keyboard focus ---------- */
 /* A white ring inside a navy ring: one of the two always stands out, on white cards, bright fills and the dark stadium.

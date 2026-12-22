@@ -416,3 +416,33 @@ test('the career and the Hall of Fame fit a phone screen', async ({ page }) => {
   expect(await fits()).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('the main buttons are in sight on a phone held sideways, and Quit match asks first', async ({ page }) => {
+  const errors: string[] = [];
+  await page.setViewportSize({ width: 667, height: 375 });
+  await toLobby(page, errors);
+  await expect(page.locator('#m-play')).toBeInViewport({ ratio: 1 });
+  await page.locator('#m-play').click();
+  await expect(page.locator('#s-go')).toBeInViewport({ ratio: 1 });
+  await page.locator('#s-go').click();
+  await expect.poll(() => page.evaluate(() => (window as DebugWindow).__match?.sim.phase)).toMatch(/kickoff|play/);
+  const phase = () => page.evaluate(() => (window as DebugWindow).__match!.sim.phase);
+  const pop = page.locator('.pop[open]');
+  await page.locator('#hud-pause').click();
+  await expect(page.locator('#ov-resume')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('#ov-quit')).toBeInViewport({ ratio: 1 });
+  // The safe answer has focus, and Enter on it goes back to the match.
+  await page.locator('#ov-quit').click();
+  await expect(pop.locator('h2')).toHaveText('Quit this match?');
+  await expect(pop.getByRole('button', { name: 'Keep playing' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(pop).toHaveCount(0);
+  await expect.poll(phase).not.toBe('paused');
+  expect(await inMatch(page)).toBe(true);
+  // Yes leaves the match.
+  await page.locator('#hud-pause').click();
+  await page.locator('#ov-quit').click();
+  await pop.getByRole('button', { name: 'Yes, quit' }).click();
+  await expect(heading(page)).toContainText('GOAL');
+  expect(errors).toEqual([]);
+});

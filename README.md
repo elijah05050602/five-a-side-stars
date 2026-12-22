@@ -116,7 +116,7 @@ can be changed, and the touch buttons can be made bigger, more see-through or sw
 left-handed players.
 
 The menus work with the keyboard (Tab, Enter, Esc) and a controller (d-pad and A on the pause and
-full-time cards). The phone's Back button goes back a screen, and pauses or resumes a match.
+full-time cards). The phone's Back button goes back a screen, and pauses or resumes a match. Quit match asks first.
 
 ## Accessibility
 
