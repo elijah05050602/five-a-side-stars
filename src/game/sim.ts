@@ -308,6 +308,29 @@ export interface Shootout {
  * same team (see MatchSim.partner).
  */
 type Seat = Side | 2;
+/**
+ * A match (or shoot-out) part-way through, small enough to save every few seconds: what has happened so far
+ * and who is on the pitch, but not where everyone was standing. It carries on from a kick-off, or from the
+ * next penalty. Players are named by id; the teams are saved beside it (see savedMatch.ts).
+ */
+export interface MatchSnapshot {
+  clock: number;
+  half: 1 | 2;
+  score: [number, number];
+  goals: { side: Side; scorerId: string; minute: number; ownGoal: boolean; super?: boolean; header?: boolean }[];
+  /** Who kicks off when it carries on: whoever had the ball, or the side that let in a goal. */
+  kickoff: Side;
+  /** The five on the pitch for each side, in the order of teamOf(side). */
+  lineup: [string[], string[]];
+  stats: Record<string, PlayerMatchStats>;
+  energy: Record<string, number>;
+  secondsOn: Record<string, number>;
+  fouls: [number, number];
+  superMeter: [number, number];
+  cpuSubsMade: [number, number];
+  /** A shoot-out: the penalties so far, and who takes the next one. */
+  shootout: { results: [boolean[], boolean[]]; next: Side } | null;
+}
 
 export const IDLE_INPUT: InputState = { moveX: 0, moveZ: 0, shoot: false, shootHeld: false, pass: false, passHeld: false, lob: false, sprint: false, switchPlayer: false, pause: false, trick: false, subs: false };
 
@@ -3161,6 +3184,87 @@ export class MatchSim {
     for (const [id, m] of this.offStats) out[id] = { ...m };
     for (const p of this.players) out[p.id] = { ...p.match };
     return out;
+  }
+
+  /** The match so far, to save and carry on later (see MatchSnapshot and restore()). */
+  snapshot(): MatchSnapshot {
+    const so = this.shootout;
+    const phase = this.livePhase;
+    const energy = Object.fromEntries(this.benchEnergy);
+    for (const p of this.players) energy[p.id] = p.energy;
+    const kickoff = phase === 'goal' && this.goals.length ? (1 - this.goals[this.goals.length - 1].side) as Side
+      : phase === 'setpiece' && this.setPiece ? this.setPiece.side
+      : phase === 'play' ? this.ball.owner?.side ?? this.lastOwnerSide ?? this.kickoffSide
+      : this.kickoffSide;
+    return {
+      clock: this.clock, half: this.half, score: [...this.score],
+      goals: this.goals.map((g) => ({ side: g.side, scorerId: g.scorer.id, minute: g.minute, ownGoal: g.ownGoal, ...(g.super ? { super: true } : {}), ...(g.header ? { header: true } : {}) })),
+      kickoff,
+      lineup: [this.sides[0].map((p) => p.id), this.sides[1].map((p) => p.id)],
+      stats: this.playerStats(), energy, secondsOn: Object.fromEntries(this.secondsOn),
+      fouls: [...this.fouls], superMeter: [...this.superMeter], cpuSubsMade: [...this.cpuSubsMade],
+      // Once a kick is scored or missed it counts, so the other side takes the next one.
+      shootout: so && { results: [[...so.results[0]], [...so.results[1]]], next: (so.resolved ? 1 - so.taking : so.taking) as Side },
+    };
+  }
+
+  /**
+   * Carry on a saved match. Call it on a fresh sim made with the same teams and mode; it throws if the
+   * two do not go together. A match saved after its final whistle blows it again on the next step.
+   */
+  restore(s: MatchSnapshot): void {
+    if (!!s.shootout !== !!this.shootout) throw new Error('not the same kind of match');
+    const everyone = new Map<string, Player>();
+    for (const side of [0, 1] as Side[]) {
+      const team = this.teamOf(side);
+      const squad = [...team.map((p) => p.info), ...this.bench[side]];
+      const on = s.lineup[side].map((id) => squad.find((i) => i.id === id));
+      if (on.length !== team.length || new Set(on).size !== on.length || on.includes(undefined)) throw new Error('not the same teams');
+      team.forEach((p, i) => {
+        const info = on[i]!;
+        p.info = info;
+        p.id = info.id;
+        p.mul = skillMuls(info, this.config.home.ageGroup);
+        p.speedMul = this.speedMulFor(info, side, p.mul);
+        p.match = { ...freshMatchStats(), ...s.stats[info.id] };
+        p.energy = s.energy[info.id] ?? 1;
+      });
+      this.bench[side] = squad.filter((i) => !on.includes(i));
+      if (this.mode !== 'match') this.bench[side] = [];
+      for (const b of this.bench[side]) {
+        if (s.stats[b.id]) this.offStats.set(b.id, { ...freshMatchStats(), ...s.stats[b.id] });
+        if (s.energy[b.id] !== undefined) this.benchEnergy.set(b.id, s.energy[b.id]);
+      }
+      for (const i of squad) everyone.set(i.id, i);
+    }
+    this.goals = s.goals.map(({ scorerId, ...g }) => {
+      const scorer = everyone.get(scorerId);
+      if (!scorer) throw new Error('unknown scorer');
+      return { ...g, scorer };
+    });
+    for (const [id, n] of Object.entries(s.secondsOn)) if (everyone.has(id)) this.secondsOn.set(id, n);
+    this.clock = s.clock;
+    this.half = s.half;
+    this.score = [...s.score];
+    this.fouls = [...s.fouls];
+    this.superMeter = [...s.superMeter];
+    this.cpuSubsMade = [...s.cpuSubsMade];
+    if (this.shootout && s.shootout) {
+      this.shootout.results = [[...s.shootout.results[0]], [...s.shootout.results[1]]];
+      this.score = this.shootoutScore();
+      this.setupPenalty(s.shootout.next);
+      if (this.shootoutDecided()) {
+        // Saved after the winning kick: straight on to the end.
+        this.shootout.resolved = true;
+        this.phase = 'goal';
+        this.phaseTimer = GOAL_HOLD;
+      }
+    } else {
+      this.setupKickoff(s.kickoff);
+      this.clockHeld = true; // the clock waits for the kick-off, so nobody loses time finding the buttons
+    }
+    // Not the kick-off event: the commentator would welcome everyone to a new match.
+    this.events = [{ type: 'whistle' }];
   }
 
   /** How much of the match each player was on the pitch for, 0 to 1, by player id. */

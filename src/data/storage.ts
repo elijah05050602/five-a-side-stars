@@ -17,6 +17,8 @@ import { AGE_GROUPS, BADGE_SHAPES, GENDERS, BOOT_STYLES, BUILDS, HAIR_STYLES, KI
 import { FORMATIONS } from './formations';
 import { isNameOk } from './wordFilter';
 import type { GraphicsQuality } from '../game/graphics';
+import { MatchSim, type MatchSnapshot, type PlayerMatchStats, type Side } from '../game/sim';
+import type { SavedMatch, SavedOptions } from '../game/savedMatch';
 
 const KEY = 'five-a-side-stars:v1';
 /**
@@ -24,6 +26,8 @@ const KEY = 'five-a-side-stars:v1';
  * so nothing a child has built is ever lost to a bad load. The Parents Zone can put it back.
  */
 const BACKUP_KEY = `${KEY}:backup`;
+/** The match being played, on its own because it is written every few seconds. Not part of a backup. */
+const MATCH_KEY = `${KEY}:match`;
 
 /** How much the game animates: follow the device's own setting, or always calm, or always full. */
 export type MotionChoice = 'auto' | 'reduce' | 'full';
@@ -693,7 +697,73 @@ export function cupInProgress(): boolean {
   return !!t && t.stage !== 'done';
 }
 
+/** Save the match being played (null: it is over). */
+export function setSavedMatch(m: SavedMatch | null): void {
+  try {
+    if (m) localStorage.setItem(MATCH_KEY, JSON.stringify(m));
+    else localStorage.removeItem(MATCH_KEY);
+  } catch {
+    /* private mode or quota: the match plays on, it just cannot be carried on later */
+  }
+}
+
+/** The match that was cut short, or null when there is none or it cannot be read. Whether its cup or league still wants it is savedMatch()'s job. */
+export function getSavedMatch(): SavedMatch | null {
+  try {
+    const raw = localStorage.getItem(MATCH_KEY);
+    return raw ? readSavedMatch(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+
+function readSavedMatch(v: unknown): SavedMatch | null {
+  if (!isObj(v) || !isObj(v.options) || !isObj(v.sim) || !isObj(v.conditions) || typeof v.key !== 'string') return null;
+  const o = v.options as Partial<SavedOptions>;
+  const mode = o.mode === 'shootout' ? 'shootout' : 'match';
+  const { starId, cpuLevel, big, ...rest } = o;
+  const options: SavedOptions = {
+    ...rest, home: migrateTeam(o.home), away: migrateTeam(o.away), mode,
+    difficulty: oneOf(['easy', 'normal', 'hard'] as const, o.difficulty, 'normal'),
+    halfSeconds: typeof o.halfSeconds === 'number' && o.halfSeconds >= 30 && o.halfSeconds <= 600 ? o.halfSeconds : 120,
+    twoPlayer: o.twoPlayer === true, coop: o.coop === true, league: o.league === true, career: o.career === true, cup: o.cup === true,
+    ...(typeof starId === 'string' ? { starId } : {}),
+    ...(typeof cpuLevel === 'number' && Number.isFinite(cpuLevel) ? { cpuLevel } : {}),
+    ...(big === 'rival' || big === 'playoff' || big === 'cup' || big === 'cup-final' ? { big } : {}),
+  };
+  const sim = readSnapshot(v.sim, options);
+  // A trial run: a line-up or scorer that is not in these teams throws here rather than on the pitch.
+  new MatchSim({ home: options.home, away: options.away, difficulty: options.difficulty, halfSeconds: options.halfSeconds, humanSide: 0, humanSide2: options.coop ? 0 : options.twoPlayer ? 1 : null, mode }).restore(sim);
+  return {
+    options, sim, key: v.key,
+    conditions: { weather: oneOf(['clear', 'cloudy', 'rain', 'snow'] as const, v.conditions.weather, 'clear'), time: oneOf(['day', 'sunset', 'night'] as const, v.conditions.time, 'day') },
+  };
+}
+
+function readSnapshot(s: Record<string, unknown>, o: SavedOptions): MatchSnapshot {
+  const num = (x: unknown, max: number): number => (typeof x === 'number' && Number.isFinite(x) ? Math.min(max, Math.max(0, x)) : 0);
+  const pair = <T>(x: unknown, read: (n: unknown) => T): [T, T] => (Array.isArray(x) ? [read(x[0]), read(x[1])] : [read(undefined), read(undefined)]);
+  const side = (x: unknown): Side => (x === 1 ? 1 : 0);
+  const byId = <T>(x: unknown, read: (n: unknown) => T): Record<string, T> => (isObj(x) ? Object.fromEntries(Object.entries(x).map(([id, n]) => [id, read(n)])) : {});
+  const stats = (x: unknown): PlayerMatchStats => {
+    const m = isObj(x) ? x : {};
+    return { goals: count(m.goals), assists: count(m.assists), shots: count(m.shots), passes: count(m.passes), tackles: count(m.tackles), saves: count(m.saves), tricks: count(m.tricks), supers: count(m.supers), superGoals: count(m.superGoals) };
+  };
+  const strings = (x: unknown): string[] => (Array.isArray(x) ? x.filter((id): id is string => typeof id === 'string') : []);
+  const kicks = (x: unknown): boolean[] => (Array.isArray(x) ? x.map((k) => k === true) : []);
+  const length = o.halfSeconds * 2;
+  return {
+    clock: num(s.clock, length + 60), half: s.half === 2 ? 2 : 1, score: pair(s.score, count),
+    goals: (Array.isArray(s.goals) ? s.goals : []).filter(isObj).map((g) => ({ side: side(g.side), scorerId: String(g.scorerId), minute: count(g.minute), ownGoal: g.ownGoal === true, ...(g.super === true ? { super: true } : {}), ...(g.header === true ? { header: true } : {}) })),
+    kickoff: side(s.kickoff), lineup: pair(s.lineup, strings),
+    stats: byId(s.stats, stats), energy: byId(s.energy, (n) => num(n, 1)), secondsOn: byId(s.secondsOn, (n) => num(n, length + 60)),
+    fouls: pair(s.fouls, count), superMeter: pair(s.superMeter, (n) => num(n, 1)), cpuSubsMade: pair(s.cpuSubsMade, count),
+    shootout: isObj(s.shootout) ? { results: pair(s.shootout.results, kicks), next: side(s.shootout.next) } : null,
+  };
+}
+
 export function resetAll(): void {
+  setSavedMatch(null);
   // A reset can be undone from the Parents Zone until the next one.
   if (cache) keepBackup(JSON.stringify(cache));
   cache = fresh();
@@ -712,6 +782,7 @@ export function importSave(textIn: string): { ok: true; teams: number } | { ok: 
   const inner = isObj(data) && 'save' in data ? data.save : data;
   if (!isObj(inner) || !Array.isArray(inner.teams) || !inner.teams.length) return { ok: false, reason: 'That file is not a Goal Rush! save.' };
   const { save } = readSave(JSON.stringify(inner));
+  setSavedMatch(null);
   keepBackup(JSON.stringify(loadSave()));
   cache = save;
   persist();
@@ -729,6 +800,7 @@ export function restoreBackup(): boolean {
   try { raw = localStorage.getItem(BACKUP_KEY); } catch { return false; }
   if (!raw) return false;
   const { save } = readSave(raw);
+  setSavedMatch(null);
   keepBackup(JSON.stringify(loadSave()));
   cache = save;
   persist();

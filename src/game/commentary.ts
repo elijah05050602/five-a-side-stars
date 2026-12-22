@@ -226,6 +226,16 @@ export class Commentator {
 
   constructor(private readonly conditions: Conditions = { weather: 'clear', time: 'day' }, private readonly rng: () => number = Math.random) {}
 
+  /** Carrying on a saved match: remember who has scored and who has been behind, so a third goal is still a hat-trick. */
+  catchUp(sim: MatchSim): void {
+    const score: [number, number] = [0, 0];
+    for (const g of sim.goals) {
+      score[g.side]++;
+      if (!g.ownGoal) this.goalsBy.set(g.scorer.id, (this.goalsBy.get(g.scorer.id) ?? 0) + 1);
+      for (const s of [0, 1] as const) this.down[s] = Math.max(this.down[s], score[1 - s] - score[s]);
+    }
+  }
+
   private teamName(sim: MatchSim, side: Side): string { return sim.teams[side].name; }
 
   private say(key: LineKey, vars: Record<string, string | number>, score?: readonly [number, number]): string {
