@@ -45,6 +45,10 @@ export interface StartOptions {
   /** Career match: the Star's player id, marked with a gold star on the pitch. */
   starId?: string;
   cpuLevel?: number;
+  /** A Just Right match: `cpuLevel` follows how the player gets on, and this result moves it (see fairLevel.ts). */
+  fair?: boolean;
+  /** Rematches: how many matches each team has won so far against the other. */
+  series?: [number, number];
   /** A big career match: your rival (a cup-sized crowd), a play-off (a final-sized one, recorded as the play-off), or a tie in the yearly cup (recorded in the cup). */
   big?: 'rival' | 'playoff' | 'cup' | 'cup-final';
   /** Weather and time of day for the match; 'random' or missing picks for you. */

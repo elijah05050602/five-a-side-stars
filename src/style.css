@@ -116,7 +116,7 @@ p { margin: 0; }
 .shell-icon:active { transform: translateY(3px); box-shadow: none; }
 .shell-icon-parents { background: var(--yellow); }
 @media (max-width: 900px) { .shell-tab-icon { display: none; } .shell-tab { padding: 7px 10px; font-size: 14px; } .shell-season { display: none; } }
-@media (max-width: 640px) { .shell { grid-template-columns: auto auto; justify-content: space-between; padding: 8px; } .shell-logo { font-size: 15px; padding: 5px 12px 5px 8px; } .shell-nav { grid-column: 1 / -1; justify-self: stretch; overflow-x: auto; scrollbar-width: none; } .shell-nav::-webkit-scrollbar { display: none; } .shell { border-radius: 28px; } }
+@media (max-width: 640px) { .shell { grid-template-columns: auto auto; justify-content: space-between; padding: 8px; } .shell-logo { font-size: 15px; padding: 5px 12px 5px 8px; } .shell-nav { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; overflow-x: auto; scrollbar-width: none; } .shell-nav::-webkit-scrollbar { display: none; } .shell { border-radius: 28px; } }
 
 /* Page heading row */
 .page-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
@@ -192,7 +192,7 @@ input[type='checkbox']:checked { background-color: var(--yellow); background-ima
 /* Setup */
 .vs { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: stretch; }
 .vs-card { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
-.vs-card select { width: 100%; }
+.vs-card select { width: 100%; flex: none; }
 .vs-mid { align-self: center; justify-self: center; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--navy); color: var(--yellow); font-size: 22px; font-weight: 700; box-shadow: 0 4px 0 rgba(27,42,65,0.25); }
 .options { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 
@@ -1201,3 +1201,8 @@ kbd { font-family: var(--font); font-weight: 700; font-size: 12px; background: v
 /* The line being read, so a child can follow along. */
 .is-read { background: #ffe98a; border-radius: 8px; box-shadow: 0 0 0 4px #ffe98a; }
 @media print { .can-listen .listen-btn { display: none; } }
+
+/* ---------- Rematches and Just Right ---------- */
+.series { font-weight: 700; margin: 0; text-align: center; text-wrap: balance; }
+.fair-note { margin: 0; font-weight: 700; text-align: center; }
+.level-offer p { margin: 0 0 10px; font-weight: 700; }

@@ -1,4 +1,4 @@
-import { getCareer, getLeague, getTeam, saveTeam, setCareer, setLeague, setTournament } from '../../data/storage';
+import { getCareer, getLeague, getSettings, getTeam, saveTeam, setCareer, setLeague, setTournament, updateSettings } from '../../data/storage';
 import { applyCareerMatch, applyCupMatch, applyPlayoffMatch, careerPlayoff, cupResultNote, careerAge, careerStar, playerOfTheMatch, seasonName, type CareerMatchSummary, type GrowthEvent, type StarMilestone } from '../../game/career';
 import type { MatchResult } from '../../game/MatchScene';
 import { drillBest, getProgress, recordCareer, recordDaily, type DailyNote, type Sticker } from '../../data/progress';
@@ -10,6 +10,7 @@ import { aroundTheLeague, matchReport, type MatchReport } from '../../game/news'
 import { reportHtml } from './newsParts';
 import { dailyNoteHtml } from './dailyParts';
 import { DRILLS } from '../../game/drills';
+import { fairOptions, nextMatch, type LevelOffer } from '../../game/fairLevel';
 import { goalText } from '../../game/seasonGoals';
 import { esc } from '../hud';
 import { badgeSvg } from '../kitPreview';
@@ -39,6 +40,12 @@ export interface ResultSummary {
   daily?: DailyNote;
   /** A drawn play-off: the shoot-out to play next. */
   shootout?: StartOptions;
+  /** A match that belongs to no cup, league or career: the options for playing it again straight away. */
+  again?: StartOptions;
+  /** After a one-sided quick match: a level that would suit the player better. */
+  offer?: LevelOffer;
+  /** The Just Right level went up. */
+  tougher?: boolean;
 }
 
 /** Computer matches played in the background during the player's own (see playAhead). */
@@ -140,10 +147,29 @@ export function finishMatch(r: MatchResult, o: StartOptions, stickers: Sticker[]
       summary.tableNote = `${tierInfo(ls.tier).name} · round ${Math.min(ls.round, ls.rounds.length)} of ${ls.rounds.length} played · you are ${ordinal(yourPosition(ls, you))}`;
     }
   }
+  if (!o.tournament && !o.league && !o.career) {
+    const next = nextMatch(o, r, getSettings().beginnerHelp);
+    if (next.fairLevel !== undefined) updateSettings({ fairLevel: next.fairLevel });
+    summary.again = next.again;
+    summary.offer = next.offer ?? undefined;
+    summary.tougher = next.tougher;
+  }
   const daily = recordDaily(r);
   if (daily.note) summary.daily = daily.note;
   summary.stickers.push(...daily.stickers);
   return { name: 'results', result: r, summary, tournament: o.tournament, league: o.league, career: o.career };
+}
+
+/** "Rocket Rovers 2 wins, Thunder Town 1 win". */
+function seriesLine(home: string, away: string, [h, a]: [number, number]): string {
+  const wins = (n: number) => `${n} win${n === 1 ? '' : 's'}`;
+  return `${home} ${wins(h)}, ${away} ${wins(a)}`;
+}
+
+function offerHtml(o: LevelOffer): string {
+  const text = o.to === 'starter' ? 'Tough game! Want a gentler team, and help with your shots?'
+    : o.tooEasy ? 'Too easy for you! Want a team that can keep up?' : 'Tough game! Want a team that is closer to you?';
+  return `<div class="star-note level-offer"><p>${text}</p><button class="btn btn-ghost" id="r-offer">${o.to === 'starter' ? '🐣 Rematch on Starter' : '⚖️ Rematch on Just Right'}</button></div>`;
 }
 
 export function renderResults(root: HTMLElement, router: Router, r: MatchResult, summary: ResultSummary, tournament?: TournamentState, league?: boolean, career?: boolean): void {
@@ -159,6 +185,7 @@ export function renderResults(root: HTMLElement, router: Router, r: MatchResult,
   if (r.mode === 'shootout') headline = h > a ? `${r.home.name} win the shoot-out!` : `${r.away.name} win the shoot-out!`;
   if (tournament && h === a && r.mode === 'match') headline = 'All square! Penalties decide it.';
   const motm = r.mode === 'match' ? playerOfTheMatch(r) : null;
+  const again = summary.again;
   const best = drillBest(getProgress(), drill);
   const soLen = r.shootout ? Math.max(5, r.shootout[0].length, r.shootout[1].length) : 0;
   root.innerHTML = `
@@ -175,6 +202,7 @@ export function renderResults(root: HTMLElement, router: Router, r: MatchResult,
             <div class="score-big">${h} – ${a}</div>
             <div class="result-team">${badgeSvg(r.away.badge, 64)}<span>${esc(r.away.name)}</span></div>
           </div>`}
+        ${again?.series && again.series[0] + again.series[1] > 1 ? `<p class="series">🔁 ${esc(seriesLine(r.home.name, r.away.name, again.series))}</p>` : ''}
         ${r.shootout ? `<div class="pens">${pensRow(r.shootout[0], soLen)}${pensRow(r.shootout[1], soLen)}</div>` : ''}
         ${r.mode === 'match' ? `<ul class="goals-list">
           ${r.goals.length === 0 ? '<li class="muted">No goals this time. The keepers were on fire!</li>' : ''}
@@ -188,14 +216,27 @@ export function renderResults(root: HTMLElement, router: Router, r: MatchResult,
         ${growthNote}
         ${summary.daily ? dailyNoteHtml(summary.daily) : ''}
         ${stickerBanner(stickers)}
+        ${summary.tougher ? '<p class="fair-note">⚖️ You are getting better! The next team will try a bit harder.</p>' : ''}
+        ${summary.offer ? offerHtml(summary.offer) : ''}
         <div class="row">
-          ${summary.shootout ? '<button class="btn btn-primary btn-big" id="r-pens">🥅 Penalty shoot-out!</button>' : tournament ? `<button class="btn btn-primary btn-big" id="r-cup">${tournament.needsShootout ? '🥅 Penalty shoot-out!' : '🏆 Back to the cup'}</button>` : league ? '<button class="btn btn-primary btn-big" id="r-league">📋 Back to the league</button>' : career ? '<button class="btn btn-primary btn-big" id="r-career">🌱 Back to the career</button>' : `<button class="btn btn-primary btn-big" id="r-again">Play again</button>`}
+          ${summary.shootout ? '<button class="btn btn-primary btn-big" id="r-pens">🥅 Penalty shoot-out!</button>' : tournament ? `<button class="btn btn-primary btn-big" id="r-cup">${tournament.needsShootout ? '🥅 Penalty shoot-out!' : '🏆 Back to the cup'}</button>` : league ? '<button class="btn btn-primary btn-big" id="r-league">📋 Back to the league</button>' : career ? '<button class="btn btn-primary btn-big" id="r-career">🌱 Back to the career</button>' : `<button class="btn btn-primary btn-big" id="r-again">${r.mode === 'training' ? '🔁 Try again' : '🔁 Rematch!'}</button><button class="btn btn-blue btn-big" id="r-new">${r.mode === 'training' ? '🎯 Pick a game' : '🎲 New opponent'}</button>`}
           <button class="btn btn-ghost btn-big" id="r-menu">Main menu</button>
         </div>
       </div>
     </div>`;
   wire(root, () => router.go({ name: 'menu' }));
-  root.querySelector('#r-again')?.addEventListener('click', () => router.go({ name: 'setup', homeId: r.home.id, mode: r.mode === 'tutorial' ? 'match' : r.mode, drill: r.drill }));
+  root.querySelector('#r-again')?.addEventListener('click', () => { if (again) router.startMatch(again); });
+  root.querySelector('#r-offer')?.addEventListener('click', () => {
+    const offer = summary.offer!;
+    if (offer.to === 'starter') {
+      updateSettings({ beginnerHelp: true });
+      router.startMatch({ ...again!, difficulty: 'easy', cpuLevel: undefined, fair: false });
+    } else {
+      updateSettings({ beginnerHelp: false, fair: true, fairLevel: offer.level });
+      router.startMatch({ ...again!, ...fairOptions(offer.level) });
+    }
+  });
+  root.querySelector('#r-new')?.addEventListener('click', () => router.go({ name: 'setup', homeId: r.home.id, mode: r.mode === 'tutorial' ? 'match' : r.mode, drill: r.drill }));
   root.querySelector('#r-cup')?.addEventListener('click', () => {
     if (tournament!.needsShootout) {
       const f = currentFixture(tournament!)!;

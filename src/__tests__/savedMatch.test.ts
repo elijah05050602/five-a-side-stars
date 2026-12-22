@@ -182,6 +182,11 @@ describe('the saved match', () => {
     expect(savedMatch()).toBeNull();
   });
 
+  it('remembers a Just Right match and the count of rematches', () => {
+    save({ home: getTeams()[0], away: getTeams()[1], difficulty: 'normal', halfSeconds: 60, cpuLevel: 0.4, fair: true, series: [2, 1] });
+    expect(savedMatch()!.options).toMatchObject({ cpuLevel: 0.4, fair: true, series: [2, 1] });
+  });
+
   it('remembers two players on one team, and which goals were headers', () => {
     const o: StartOptions = { home: getTeams()[0], away: getTeams()[1], difficulty: 'easy', halfSeconds: 60, coop: true };
     const sim = new MatchSim({ home: o.home, away: o.away, difficulty: o.difficulty, halfSeconds: o.halfSeconds, humanSide: 0, humanSide2: 0 });
