@@ -37,3 +37,57 @@ test('two players on one team each steer their own player against the computer',
   expect(await page.locator('#overlay [data-subs]').count()).toBeLessThanOrEqual(1);
   expect(errors).toEqual([]);
 });
+
+test('two players share a league season, and the choice is still there for the next match', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto('/?debug');
+  await page.getByText('Skip tutorial').click();
+  await page.locator('#m-league').click();
+  await page.locator('#s-go').click();
+  await expect(page.locator('#l-play')).toBeVisible();
+  await page.getByRole('button', { name: '2 players, same team' }).click();
+  await expect(page.locator('[data-season-keys]')).toBeVisible();
+  await page.locator('#l-play').click();
+  type SeasonWindow = Window & { __match?: { sim: { coop: boolean; half: number; clock: number; phase: string; config: { halfSeconds: number } } } };
+  await expect.poll(() => page.evaluate(() => (window as unknown as SeasonWindow).__match?.sim.coop)).toBe(true);
+  // Jump to the final whistle: the result counts, and the league still has both players in.
+  await page.evaluate(() => {
+    const s = (window as unknown as SeasonWindow).__match!.sim;
+    s.half = 2; s.phase = 'play'; s.clock = s.config.halfSeconds * 2;
+  });
+  await page.locator('#overlay .btn-primary').click();
+  await page.locator('#r-league').click();
+  await expect(page.locator('.next-card')).toContainText('Round 2');
+  await expect(page.locator('[data-season-players="2"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.reload();
+  await page.locator('#m-league').click();
+  await expect(page.locator('[data-season-players="2"]')).toHaveAttribute('aria-pressed', 'true');
+  expect(errors).toEqual([]);
+});
+
+test('two players on one team keep playing together in a rematch, and Just Right follows them', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto('/?debug');
+  await page.getByText('Skip tutorial').click();
+  await page.locator('#m-play').click();
+  await page.getByRole('button', { name: '2 players, same team' }).click();
+  await expect(page.locator('[data-diff="fair"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#s-go').click();
+  type TeamWindow = Window & { __match?: { sim: { coop: boolean; half: number; clock: number; phase: string; score: [number, number]; config: { halfSeconds: number; cpuLevel?: number; away: { name: string } } } } };
+  const now = () => page.evaluate(() => { const s = (window as unknown as TeamWindow).__match!.sim; return { coop: s.coop, level: s.config.cpuLevel, away: s.config.away.name }; });
+  await expect.poll(() => page.evaluate(() => (window as unknown as TeamWindow).__match?.sim.coop)).toBe(true);
+  const first = await now();
+  await page.evaluate(() => {
+    const s = (window as unknown as TeamWindow).__match!.sim;
+    s.score = [2, 0]; s.half = 2; s.phase = 'play'; s.clock = s.config.halfSeconds * 2;
+  });
+  await page.locator('#ov-finish').click();
+  await page.locator('#r-again').click();
+  await expect.poll(() => page.evaluate(() => document.body.classList.contains('in-match'))).toBe(true);
+  const second = await now();
+  expect(second).toMatchObject({ coop: true, away: first.away });
+  expect(second.level!).toBeGreaterThan(first.level!);
+  expect(errors).toEqual([]);
+});

@@ -45,6 +45,8 @@ interface Settings {
   /** Quick matches use Just Right: a computer team that follows how the player gets on, at `fairLevel` (0 to 1, see fairLevel.ts). */
   fair: boolean;
   fairLevel: number;
+  /** League and career matches are played by two people together, on your team. */
+  seasonCoop: boolean;
   /** Super skills: on with their cutscenes, on without them, or off. */
   supers: SuperChoice;
 }
@@ -67,7 +69,7 @@ let cache: SaveFile | null = null;
 const devicePrefersLess = (): boolean => typeof window !== 'undefined' && 'matchMedia' in window && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function freshSettings(): Settings {
-  return { sound: true, music: true, commentary: true, musicVolume: 0.7, voiceVolume: 1, sfxVolume: 1, reduceMotion: devicePrefersLess(), motion: 'auto', halfLengthSeconds: 120, difficulty: 'normal', tutorialDone: false, graphics: 'auto', beginnerHelp: false, fair: true, fairLevel: FAIR_START, supers: 'full' };
+  return { sound: true, music: true, commentary: true, musicVolume: 0.7, voiceVolume: 1, sfxVolume: 1, reduceMotion: devicePrefersLess(), motion: 'auto', halfLengthSeconds: 120, difficulty: 'normal', tutorialDone: false, graphics: 'auto', beginnerHelp: false, fair: true, fairLevel: FAIR_START, seasonCoop: false, supers: 'full' };
 }
 
 function fresh(): SaveFile {
@@ -236,6 +238,7 @@ function readSettings(s: Partial<Settings> | undefined): Settings {
     // Saves from before Just Right keep the difficulty they were playing.
     fair: bool(o.fair, false),
     fairLevel: vol(o.fairLevel, d.fairLevel),
+    seasonCoop: bool(o.seasonCoop, false),
     supers: oneOf(['full', 'quick', 'off'] as const, o.supers, d.supers),
     graphics: oneOf(['auto', 'low', 'medium', 'high'] as const, o.graphics, d.graphics),
   };

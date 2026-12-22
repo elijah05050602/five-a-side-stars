@@ -33,8 +33,9 @@ export const fairOptions = (level: number): Pick<StartOptions, 'difficulty' | 'c
 export type LevelOffer = { to: 'fair'; level: number; tooEasy: boolean } | { to: 'starter' };
 
 /** The offer to make after a quick match, if any. `starter` is beginner help being on. */
-export function levelOffer(o: StartOptions, r: Pick<MatchResult, 'score' | 'mode' | 'twoPlayer'>, starter: boolean): LevelOffer | null {
-  if (r.mode !== 'match' || r.twoPlayer) return null;
+export function levelOffer(o: StartOptions, r: Pick<MatchResult, 'score' | 'mode'>, starter: boolean): LevelOffer | null {
+  // The options, not the result: a result's `twoPlayer` is also true for two players on one team.
+  if (r.mode !== 'match' || o.twoPlayer) return null;
   const by = r.score[0] - r.score[1];
   if (Math.abs(by) < ONE_SIDED) return null;
   if (starter) return by > 0 ? { to: 'fair', level: 0.1, tooEasy: true } : null;
@@ -57,12 +58,12 @@ export interface NextMatch {
 }
 
 /** What comes after a match that belongs to no cup, league or career: the rematch, the running count of wins and the level. */
-export function nextMatch(o: StartOptions, r: Pick<MatchResult, 'score' | 'mode' | 'twoPlayer'>, starter: boolean): NextMatch {
+export function nextMatch(o: StartOptions, r: Pick<MatchResult, 'score' | 'mode'>, starter: boolean): NextMatch {
   const [h, a] = r.score;
   const [wins, losses] = o.series ?? [0, 0];
   const again: StartOptions = r.mode === 'training' ? { ...o } : { ...o, series: [wins + (h > a ? 1 : 0), losses + (a > h ? 1 : 0)] };
   const offer = levelOffer(o, r, starter);
-  if (!o.fair || r.mode !== 'match' || r.twoPlayer) return { again, offer, tougher: false };
+  if (!o.fair || r.mode !== 'match' || o.twoPlayer) return { again, offer, tougher: false };
   const was = o.cpuLevel ?? FAIR_START;
   const fairLevel = nextFairLevel(was, r.score);
   return { again: { ...again, ...fairOptions(fairLevel) }, offer, fairLevel, tougher: fairLevel > was };

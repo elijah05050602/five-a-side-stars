@@ -30,6 +30,14 @@ describe('Just Right', () => {
     expect(finish(result([0, 1]), s.again).tougher).toBe(false);
   });
 
+  it('follows two players on one team, whose result also counts as two-player', () => {
+    const coop = options({ ...fairOptions(0.4), coop: true });
+    const s = finish(result([3, 0], { twoPlayer: true }), coop);
+    expect(s.fairLevel).toBeGreaterThan(0.4);
+    expect(s.again).toMatchObject({ coop: true, cpuLevel: s.fairLevel });
+    expect(levelOffer(options({ coop: true }), result([0, 4], { twoPlayer: true }), false)).toMatchObject({ to: 'fair' });
+  });
+
   it('does not move for other matches', () => {
     const fair = fairOptions(0.4);
     expect(finish(result([5, 0]), options()).fairLevel).toBeUndefined();
