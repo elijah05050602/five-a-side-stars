@@ -240,6 +240,8 @@ function readProgress(p: unknown): Progress | null {
   return {
     played: n(o.played), won: n(o.won), drawn: n(o.drawn), lost: n(o.lost), goalsFor: n(o.goalsFor), goalsAgainst: n(o.goalsAgainst),
     trophies: n(o.trophies), shootoutsWon: n(o.shootoutsWon), trainingBest: n(o.trainingBest),
+    // Added with the dribbling, passing and goalkeeping games: an older save has none yet.
+    drillBests: Object.fromEntries((['dribble', 'passing', 'keeper'] as const).map((d) => [d, n(o.drillBests?.[d])]).filter(([, best]) => best)),
     agesPlayed: Array.isArray(o.agesPlayed) ? o.agesPlayed.filter((a) => AGE_GROUPS.includes(a)) : base.agesPlayed,
     stickers: Array.isArray(o.stickers) ? o.stickers.filter((s): s is string => typeof s === 'string') : base.stickers,
     // Counts on stickers won again (added with tier titles): an older save starts them now.

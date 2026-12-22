@@ -6,6 +6,7 @@ import { averageStars, skillMul } from '../data/skills';
 import type { InputState } from './input';
 import { SUPER_FILL, SUPER_TIME, type SuperKind } from './supers';
 import { frameHit, netPresses, roofHeight, type GoalShape } from './goalFrame';
+import { Drill, inDrill, type DrillId } from './drills';
 import { flightStep, GRASS_FRICTION, GRAVITY, heightAt, launchForCarry, vyForHeight } from './flight';
 
 /** Horizontal vector helpers (x along the pitch, z across it). */
@@ -249,7 +250,7 @@ export interface GoalEvent {
 }
 
 export interface SimEvent {
-  type: 'goal' | 'kickoff' | 'halftime' | 'fulltime' | 'save' | 'kick' | 'touch' | 'shot' | 'foul' | 'whistle' | 'miss' | 'restart' | 'trick' | 'super' | 'sub' | 'mispass';
+  type: 'goal' | 'kickoff' | 'halftime' | 'fulltime' | 'save' | 'kick' | 'touch' | 'shot' | 'foul' | 'whistle' | 'miss' | 'restart' | 'trick' | 'super' | 'sub' | 'mispass' | 'drill';
   /** foul: the set piece awarded; restart: corner, throw-in or goal kick; trick: the skill move. */
   kind?: SetPieceKind | TrickKind;
   side?: Side;
@@ -262,6 +263,9 @@ export interface SimEvent {
   superKind?: SuperKind;
   /** sub: the player who went off (`player` came on). */
   off?: Player;
+  /** drill: what just happened in a training game, and the points it won. */
+  text?: string;
+  points?: number;
 }
 
 export interface SimConfig {
@@ -275,6 +279,8 @@ export interface SimConfig {
   humanSide2?: Side | null;
   /** match (default), a penalty shoot-out, target practice against a lone keeper, or the first-time tutorial. */
   mode?: 'match' | 'shootout' | 'training' | 'tutorial';
+  /** Training: which game (default shooting). You are side 0. */
+  drill?: DrillId;
   /**
    * Fine-grained computer strength for league play: 0 is a touch below Easy,
    * 1 is a touch above Hard. When set it overrides `difficulty`.
@@ -446,6 +452,8 @@ export class MatchSim {
   /** Training: points scored (a normal goal is 1, a rocket is 2). */
   trainingPoints = 0;
   get mode(): 'match' | 'shootout' | 'training' | 'tutorial' { return this.config.mode ?? 'match'; }
+  /** Runs the training games other than shooting. */
+  readonly drill: Drill | null = null;
   private lastPhase: Phase = 'kickoff';
   /** Tutorial: the one player the learner controls the whole way through. */
   tutorialHero: SimPlayer | null = null;
@@ -494,7 +502,8 @@ export class MatchSim {
       // Tutorial: you and one team-mate against a lone keeper.
       const tutorialPair = five.filter((pl) => pl.position !== 'GK').sort((a, b) => (a.position === 'ATT' ? 0 : 1) - (b.position === 'ATT' ? 0 : 1)).slice(0, 2);
       five.forEach((info) => {
-        if ((config.mode === 'training' || config.mode === 'tutorial') && side === 1 && info.position !== 'GK') return;
+        if (config.mode === 'tutorial' && side === 1 && info.position !== 'GK') return;
+        if (config.mode === 'training' && !inDrill(config.drill ?? 'shooting', side, info, five, config.difficulty, !!config.assist)) return;
         if (config.mode === 'tutorial' && side === 0 && !tutorialPair.includes(info)) return;
         const mul = skillMuls(info, config.home.ageGroup);
         const p: SimPlayer = {
@@ -522,6 +531,7 @@ export class MatchSim {
       this.phase = 'play';
     } else {
       this.setupKickoff(config.mode === 'training' && config.humanSide !== null ? config.humanSide : 0);
+      if (config.mode === 'training' && config.drill && config.drill !== 'shooting') this.drill = new Drill(this, config.drill);
     }
   }
 
@@ -868,7 +878,7 @@ export class MatchSim {
     }
     const halfEnd = this.config.halfSeconds * this.half;
     if (this.mode === 'tutorial') this.clock = Math.min(this.clock, 1); // no clock in the tutorial
-    if (this.mode === 'training' && this.clock >= this.config.halfSeconds) { this.phase = 'fulltime'; this.events.push({ type: 'fulltime' }); return; }
+    if (this.mode === 'training' && this.clock >= this.config.halfSeconds && !this.drill?.busy) { this.phase = 'fulltime'; this.events.push({ type: 'fulltime' }); return; }
     if (this.mode !== 'training' && this.mode !== 'tutorial' && this.clock >= halfEnd && this.ballIsCalm()) {
       if (this.half === 1) { this.phase = 'halftime'; this.phaseTimer = 0; this.events.push({ type: 'halftime' }); }
       else { this.phase = 'fulltime'; this.events.push({ type: 'fulltime' }); }
@@ -915,6 +925,7 @@ export class MatchSim {
         continue;
       }
       const inp = inputs[p.side];
+      if (this.drill?.drive(p, inp)) continue;
       if (inp && this.controlledBy[p.side] === p && !this.assisting(p, inp)) this.driveHuman(p, inp, dt);
       else this.driveAI(p, dt);
     }
@@ -929,6 +940,7 @@ export class MatchSim {
     this.resolvePossession(dt);
     this.checkGoal();
     this.checkOut();
+    this.drill?.step(dt);
     if (this.ball.owner) {
       this.lastOwnerSide = this.ball.owner.side;
       this.ball.superShot = false;
@@ -1185,6 +1197,7 @@ export class MatchSim {
     const outfield = team.filter((p) => !p.isKeeper);
     const b = this.ball;
     const current = this.controlledBy[side];
+    if (this.drill) { this.controlledBy[side] = this.drill.you; return; }
     if (this.mode === 'tutorial' && this.tutorialHero) {
       this.controlledBy[side] = this.tutorialHero; // one player to learn with
       return;
@@ -1755,7 +1768,7 @@ export class MatchSim {
    * distance they need, fly for a moment, land, and then have to get up before
    * they can move again. Nothing changes direction once they leave the ground.
    */
-  private startDive(p: SimPlayer, dir: number, need: number, late = false, short = false): void {
+  startDive(p: SimPlayer, dir: number, need: number, late = false, short = false): void {
     if (p.diveAnim > 0 || p.recover > 0) return;
     p.diveAnim = 1;
     p.lateDive = late;
@@ -1980,7 +1993,7 @@ export class MatchSim {
   }
 
   /** Earliest point on the ball's path that this player can reach. */
-  private interceptPoint(p: SimPlayer): V2 {
+  interceptPoint(p: SimPlayer): V2 {
     const b = this.ball;
     const speed = len(b.vel);
     if (speed < 0.5) return v(b.pos.x, b.pos.z);
@@ -2060,7 +2073,7 @@ export class MatchSim {
 
   // ---------- movement ----------
 
-  private steer(p: SimPlayer, targetVel: V2, accel: number): void {
+  steer(p: SimPlayer, targetVel: V2, accel: number): void {
     const dx = targetVel.x - p.vel.x, dz = targetVel.z - p.vel.z;
     const d = Math.hypot(dx, dz);
     const step = accel * this.stepDt;
@@ -2068,7 +2081,7 @@ export class MatchSim {
     else p.vel = v(p.vel.x + (dx / d) * step, p.vel.z + (dz / d) * step);
   }
 
-  private moveTowards(p: SimPlayer, target: V2, speedMul: number): void {
+  moveTowards(p: SimPlayer, target: V2, speedMul: number): void {
     const to = v(target.x - p.pos.x, target.z - p.pos.z);
     const d = len(to);
     const max = this.stats.speed * speedMul * this.pace(p) * (p.isKeeper ? 0.95 : 1);
@@ -2548,7 +2561,7 @@ export class MatchSim {
     void dt;
   }
 
-  private kick(p: SimPlayer, dir: V2, speed: number, loft: number): void {
+  kick(p: SimPlayer, dir: V2, speed: number, loft: number): void {
     const b = this.ball;
     const n = norm(dir);
     b.owner = null;
@@ -2633,7 +2646,7 @@ export class MatchSim {
 
   /** Ball out: training goes back to the centre, a match gets a throw-in, corner or goal kick. */
   private checkOut(): void {
-    if (this.phase !== 'play' || !this.isOut()) return;
+    if (this.phase !== 'play' || this.drill || !this.isOut()) return; // a training game fetches the ball itself
     if (this.mode === 'training') { this.setupKickoff(this.config.humanSide ?? 0); return; }
     if (this.mode !== 'match') return; // the tutorial coach fetches the ball itself
     const b = this.ball;
@@ -3307,7 +3320,7 @@ export class MatchSim {
   }
 
   private checkGoal(): void {
-    if (this.phase === 'setpiece') return; // a dead ball cannot go in
+    if (this.phase === 'setpiece' || this.drill) return; // a dead ball cannot go in, and a training game keeps its own score
     const b = this.ball;
     const L = this.length / 2;
     if (b.inGoal && Math.abs(b.pos.x) > L + b.radius) {

@@ -200,6 +200,18 @@ describe('a damaged save never costs the rest of it', () => {
     return { ...save, ...extra };
   };
 
+  it('starts the training game bests empty for an older save, and drops ones that make no sense', () => {
+    const save = goodSave();
+    localStorage.setItem(KEY, JSON.stringify(save));
+    reloadSave();
+    expect(getProgress().drillBests).toEqual({});
+    expect(getProgress().trainingBest).toBe(12);
+    save.progress.drillBests = { dribble: 21, passing: 'lots', juggling: 4 };
+    localStorage.setItem(KEY, JSON.stringify(save));
+    reloadSave();
+    expect(getProgress().drillBests).toEqual({ dribble: 21 });
+  });
+
   it('drops only the broken team, keeps a backup, and keeps the stickers and the league', () => {
     const save = goodSave();
     save.teams.push({ ...save.teams[1], id: 'broken', players: undefined });

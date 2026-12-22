@@ -150,6 +150,16 @@ export class Sfx {
         this.lastKick = t;
         this.thump(t, 0.16);
         break;
+      case 'drill': {
+        // A training game: two bright notes for points (higher for more), a little groan for a slip.
+        const points = typeof ev === 'string' ? 0 : ev.points ?? 0;
+        if (!points) { this.groan(t); break; }
+        const root = points > 1 ? 79 : 74;
+        tone(c, out, t, { freq: midiToHz(root), type: 'triangle', gain: 0.14, attack: 0.005, decay: 0.16 });
+        tone(c, out, t + 0.09, { freq: midiToHz(root + 5), type: 'triangle', gain: 0.14, attack: 0.005, decay: 0.3 });
+        if (points > 1) this.clap(t + 0.15, 6, 0.07);
+        break;
+      }
       case 'shot':
         this.thump(t, 1);
         // A shot gets the crowd up on its feet.
