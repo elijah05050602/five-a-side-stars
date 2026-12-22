@@ -209,6 +209,22 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
   const superBars = [q('bar-super'), q('bar-super-2')];
   const superLabels = [q('bar-super-label'), q('bar-super-label-2')];
   let trickShows = 'trick';
+  let tackling = false;
+  /** They have pressed Tackle in this match, so they know about it. */
+  let hasTackled = false;
+  const actionButtons = q('action-buttons');
+  /** While the other team has the ball, Shoot is a Tackle button and the buttons that need the ball step back. */
+  const showTackle = (sim: MatchSim) => {
+    const side = sim.config.humanSide;
+    // Between whistles it stays as it was, so it does not flicker.
+    const now = side != null && (sim.phase === 'play' ? sim.defending(side) : tackling && sim.phase === 'paused');
+    if (now === tackling) return;
+    tackling = now;
+    actionButtons.classList.toggle('is-defending', now);
+    const word = now ? 'Tackle' : 'Shoot';
+    btnShoot.setAttribute('aria-label', word);
+    btnShoot.innerHTML = `<span class="abtn-ico" aria-hidden="true">${now ? '🛡️' : '⚽'}</span><span class="abtn-txt" aria-hidden="true">${word}</span>`;
+  };
   let superTimer = 0;
   /** The star meters: a bar for keyboard and controller, and the Trick button that turns into the Super button. */
   const showSupers = (sim: MatchSim) => {
@@ -418,7 +434,7 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
       overlay.innerHTML = `
         <div class="card overlay-card">
           <h2>You're ready! ⭐</h2>
-          <p class="muted">Run, pass, shoot and show off your tricks. Corners, throw-ins and free kicks work the same way: aim, then pass or shoot.</p>
+          <p class="muted">Run, pass, shoot, tackle and show off your tricks. Corners, throw-ins and free kicks work the same way: aim, then pass or shoot.</p>
           <div class="row">
             <button class="btn btn-primary" id="tut-play">Play a match ⚽</button>
             <button class="btn btn-ghost" id="tut-lobby">Back to the lobby</button>
@@ -670,6 +686,7 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
         barPower2.parentElement!.parentElement!.classList.toggle('is-passing', passing2);
       } else playerBox2.style.display = 'none';
       showSupers(s);
+      showTackle(s);
       if (subsBtn && subsTxt) {
         const side = s.config.humanSide;
         const can = side != null && s.canSub(side) && s.phase !== 'fulltime';
@@ -730,6 +747,9 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
               ? `<div class="goal-text goal-text-small">RAINBOW FLICK!</div><div class="goal-sub">${who} flicks it over their head!</div>`
               : `<div class="save-text">${trickBanner(ev.kind as TrickKind, who)}</div>`, 1300);
           if (said) say(said);
+        } else if (ev.type === 'tackle') {
+          if (mode === 'match') showBanner(`<div class="save-text">Great tackle, ${esc(ev.player?.name ?? '')}!</div>`, 1000);
+          if (said) say(said);
         } else if (said) say(said);
       });
       if (mode === 'match') {
@@ -737,7 +757,9 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
         const sp = s.phase === 'setpiece' ? s.setPiece : null;
         const mine = sp && sp.placed && (sp.taker === s.controlled || sp.taker === s.controlled2) ? sp : null;
         const keys = mine && sp!.taker === s.controlled2 ? tipKeys('p2') : touch ? TOUCH_TIP_KEYS : tipKeys(s.config.humanSide2 != null ? 'p1' : 'solo');
-        const text = !mine ? '' : mine.kind === 'throwin' ? `Throw-in: aim, then ${keys.pass} to throw it to a team-mate`
+        if (s.controlled?.lunge || s.controlled2?.lunge) hasTackled = true;
+        const canTackle = tackling && !hasTackled && s.half === 1 && s.clock < s.config.halfSeconds / 2;
+        const text = !mine ? (canTackle ? `Run at the ball, then ${touch ? 'tap Tackle' : `press ${keys.shoot} to tackle`}!` : '') : mine.kind === 'throwin' ? `Throw-in: aim, then ${keys.pass} to throw it to a team-mate`
           : mine.kind === 'corner' ? `Corner: hold ${keys.shoot} to cross it into the box, or ${keys.pass} for a short one`
           : mine.kind === 'goalkick' ? `Goal kick: hold ${keys.shoot} to boot it, or ${keys.pass} to a team-mate`
           : mine.kind === 'freekick' ? `Free kick: aim, then hold ${keys.shoot} to shoot or ${keys.pass} to pass`
@@ -807,6 +829,7 @@ const TUTORIAL_TEXT = (): Record<Exclude<TutorialStep, 'done'>, { title: string;
   pass: { title: '2. Pass to your team-mate', keys: `Point towards your team-mate and press ${kbd('pass')} to pass. Hold it longer for a longer pass.`, touch: 'Point the joystick towards your team-mate and tap <b>Pass</b>. Hold it longer for a longer pass.' },
   shoot: { title: '3. Score a goal!', keys: `Run at goal, hold ${kbd('shoot')} to power up, then let go to shoot.`, touch: 'Run at goal, hold <b>Shoot</b> to power up, then let go.' },
   trick: { title: '4. Show off a trick', keys: `Press ${kbd('trick')} for a skill move. Push back or sideways at the same time for a different one!`, touch: 'Tap <b>Trick</b> for a skill move. Push back or sideways at the same time for a different one!' },
+  tackle: { title: '5. Win the ball back', keys: `Run at the player with the ball, then press ${kbd('shoot')} to tackle.`, touch: 'Run at the player with the ball, then tap <b>Tackle</b>.' },
 });
 
 const GOAL_LINES = ['What a strike!', 'Top corner!', 'The keeper had no chance!', 'Cool as you like!', 'Smashed it!', 'Into the net!', 'Goal of the season?', 'Brilliant finish!'];
@@ -847,7 +870,7 @@ export function touchControlsHtml(t: { size: number; opacity: number; leftHanded
   const tag = preview ? 'span' : 'button';
   return `<div class="touch-controls${preview ? ' tc-preview' : ''}${t.leftHanded ? ' is-lefty' : ''}" style="--tc-size:${t.size};--tc-opacity:${t.opacity}">
         <div class="joy-area"${id('joy-area')}><div class="joystick"${id('joy')}><div class="joy-knob"${id('joy-knob')}></div></div></div>
-        <div class="action-buttons">
+        <div class="action-buttons"${id('action-buttons')}>
           ${TOUCH_BUTTONS.map(([a, icon, word]) => `<${tag} class="abtn abtn-${a}"${id(`btn-${a}`)}${preview ? '' : ` aria-label="${word}"`}><span class="abtn-ico" aria-hidden="true">${icon}</span><span class="abtn-txt" aria-hidden="true">${word}</span></${tag}>`).join('')}
         </div>
       </div>`;

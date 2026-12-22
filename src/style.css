@@ -1208,3 +1208,7 @@ kbd { font-family: var(--font); font-weight: 700; font-size: 12px; background: v
 .series { font-weight: 700; margin: 0; text-align: center; text-wrap: balance; }
 .fair-note { margin: 0; font-weight: 700; text-align: center; }
 .level-offer p { margin: 0 0 10px; font-weight: 700; }
+
+/* ---------- The Tackle button ---------- */
+.is-defending .abtn-shoot { background: #1d4f91; }
+.is-defending :is(.abtn-pass, .abtn-lob, .abtn-trick:not(.is-super)) { opacity: .5; }

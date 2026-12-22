@@ -52,6 +52,7 @@ Pages workflow runs the tests again before it deploys.
 - **Training**: four games against the clock, each with its own best score and sticker. 🎯 Shooting: just you and a keeper, and rocket shots count double. 🚧 Dribbling: weave through gates of cones, with a bonus for a lap without knocking one over. 🤝 Passing: find the team-mate under the star; after five in a row they count double, and from Normal up there is someone in the middle. 🧤 Goalkeeping: stop shot after shot, with 2 points for a clean catch. The difficulty changes the gates, the player in the middle and the shots.
 - **Player stats**: seven star ratings per player. Outfielders have Speed, Dribbling, Passing, Shooting, Tackling, Stamina and Strength; keepers have Speed, Handling, Diving, Reflexes, Positioning, Kicking and Strength. The age group caps the stars and sets the budget to share out.
 - **Dribbling**: the ball is not stuck to your boots. Each touch knocks it a little ahead (further when sprinting, closer with good Dribbling), so a defender can nip in between touches.
+- **🛡️ Tackling**: when the other team has the ball, Shoot becomes Tackle. It is a quick lunge at the ball: good from the front, harder from behind, and a miss leaves you slow for a moment. Running into the player with the ball can still win it too. The first-time tutorial has a step for it.
 - **Skill moves**: the Trick button picks a move from the stick and the defenders. Pull back for a drag-back or a Cruyff turn, push sideways for an elastico or, with a defender in the way, a roulette spin. With a defender right in front it is a nutmeg, or (from the Under 8s up) sometimes a rainbow flick over their head; otherwise a step-over or a body swerve. Computer players try them too.
 - **Sticker album**: finish matches, win cups and hit milestones to collect stickers; some unlock extra badge icons, and those rare ones shine once collected.
 - **Headers**: Lob from out wide near the other team's goal is a cross. A team-mate runs on to it and heads it at goal, and it goes over the defenders on the way.
@@ -110,6 +111,7 @@ added to a phone or tablet home screen.
 | --- | --- | --- |
 | Move | Arrow keys | Left joystick |
 | Shoot | Hold Space or A, release to shoot | Shoot button (hold for power) |
+| Tackle (when they have the ball) | Space or A | Tackle button (the Shoot button changes) |
 | Pass | D, Z or Enter | Pass button |
 | Lob pass / cross | S or V | Lob button |
 | Sprint | Shift | Sprint button |

@@ -109,6 +109,9 @@ export interface SimPlayer {
   isKeeper: boolean;
   speedMul: number;
   tackleTimer: number;
+  /** A tackle asked for with the button: seconds of the lunge left, then seconds before the next one is allowed. */
+  lunge: number;
+  lungeRest: number;
   /** Seconds this player has held the ball in the current spell. */
   holdTime: number;
   /** Seconds before a dribbler can take their next touch. */
@@ -256,7 +259,7 @@ export interface GoalEvent {
 }
 
 export interface SimEvent {
-  type: 'goal' | 'kickoff' | 'halftime' | 'fulltime' | 'save' | 'kick' | 'touch' | 'shot' | 'foul' | 'whistle' | 'miss' | 'restart' | 'trick' | 'super' | 'sub' | 'mispass' | 'drill';
+  type: 'goal' | 'kickoff' | 'halftime' | 'fulltime' | 'save' | 'kick' | 'touch' | 'shot' | 'foul' | 'whistle' | 'miss' | 'restart' | 'trick' | 'super' | 'sub' | 'mispass' | 'drill' | 'tackle';
   /** foul: the set piece awarded; restart: corner, throw-in or goal kick; trick: the skill move. */
   kind?: SetPieceKind | TrickKind;
   side?: Side;
@@ -360,6 +363,14 @@ const POST_BOUNCE = 0.6;
 export const DRIBBLE_STRIDE = 0.38;
 /** Seconds a kick-off taker may wait before the ball is played to a team-mate for them. */
 const KICKOFF_WAIT = 8;
+/** The Tackle button: how long the lunge lasts, how fast it is (times running pace), and the rest before another. */
+const LUNGE_TIME = 0.32;
+const LUNGE_PACE = 1.65;
+const LUNGE_REST = 1;
+/** A lunge that misses leaves the tackler slow for the first part of the rest, so it pays to time it. */
+const LUNGE_STUMBLE = 0.5;
+/** The ball has to be this near (times the age scale) for a lunge to go for it; further off it goes where the stick points. */
+const LUNGE_SEES = 3.5;
 /** Pass held shorter than this is a tap; holding longer fills the pass meter in PASS_FILL seconds. */
 const PASS_TAP = 0.15;
 const PASS_FILL = 0.6;
@@ -496,6 +507,8 @@ export class MatchSim {
   private passLook: [SimPlayer | null, SimPlayer | null, SimPlayer | null] = [null, null, null];
   /** Which side had the ball last frame, to spot the moment the other team wins it. */
   private lastOwnerSide: Side | null = null;
+  /** Shoot is still held from a tackle: it must be let go before it can power up a shot with the ball just won. */
+  private readonly shootLock: [boolean, boolean, boolean] = [false, false, false];
   setPiece: SetPiece | null = null;
   fouls: [number, number] = [0, 0];
   shootout: Shootout | null = null;
@@ -508,6 +521,8 @@ export class MatchSim {
   private lastPhase: Phase = 'kickoff';
   /** Tutorial: the one player the learner controls the whole way through. */
   tutorialHero: SimPlayer | null = null;
+  /** Tutorial: the opponent to win the ball from. They wait by the touchline until the coach wants them. */
+  tutorialRival: SimPlayer | null = null;
   private pressureTimer = 0;
   /** The kid leading the goal celebration (null when there is none). */
   celebrator: SimPlayer | null = null;
@@ -550,10 +565,11 @@ export class MatchSim {
         const rest = team.players.filter((pl) => !five.includes(pl));
         this.bench[side] = rest.length || this.isHuman(side) ? rest : extraSubs(team);
       }
-      // Tutorial: you and one team-mate against a lone keeper.
+      // Tutorial: you and one team-mate, a keeper, and one opponent for the tackling step.
       const tutorialPair = five.filter((pl) => pl.position !== 'GK').sort((a, b) => (a.position === 'ATT' ? 0 : 1) - (b.position === 'ATT' ? 0 : 1)).slice(0, 2);
+      const tutorialRival = five.find((pl) => pl.position !== 'GK');
       five.forEach((info) => {
-        if (config.mode === 'tutorial' && side === 1 && info.position !== 'GK') return;
+        if (config.mode === 'tutorial' && side === 1 && info.position !== 'GK' && info !== tutorialRival) return;
         if (config.mode === 'training' && !inDrill(config.drill ?? 'shooting', side, info, five, config.difficulty, !!config.assist)) return;
         if (config.mode === 'tutorial' && side === 0 && !tutorialPair.includes(info)) return;
         const mul = skillMuls(info, config.home.ageGroup);
@@ -561,7 +577,7 @@ export class MatchSim {
           id: info.id, side, info, pos: v(), vel: v(), facing: side === 0 ? 0 : Math.PI,
           radius: 0.28 * this.stats.scale + 0.08, home: v(), role: info.position, slot: v(info.position === 'GK' ? 0.03 : 0.33, 0), kickCooldown: 0, think: Math.random() * 0.3,
           aiTarget: v(), kickAnim: 0, diveAnim: 0, stunAnim: 0, diveDir: 1, diveSpeed: 0, recover: 0, lateDive: false, distanceRun: 0, isKeeper: info.position === 'GK',
-          speedMul: this.speedMulFor(info, side, mul), tackleTimer: 0, holdTime: 0, touchTimer: 0, touchPop: 0, queued: null, runDir: v(side === 0 ? 1 : -1, 0), stamina: 1, energy: 1, charge: 0, passHeld: 0, passCharge: 0, passPower: null, runTime: 0, misread: 0, readFlight: -1, kickKind: 'pass', penaltyGuess: 0,
+          speedMul: this.speedMulFor(info, side, mul), tackleTimer: 0, lunge: 0, lungeRest: 0, holdTime: 0, touchTimer: 0, touchPop: 0, queued: null, runDir: v(side === 0 ? 1 : -1, 0), stamina: 1, energy: 1, charge: 0, passHeld: 0, passCharge: 0, passPower: null, runTime: 0, misread: 0, readFlight: -1, kickKind: 'pass', penaltyGuess: 0,
           trickAnim: 0, trickKind: null, trickDir: 1, trickFrom: 0, trickCooldown: 0, trickBoost: 0,
           celebrate: null, move: null, moveAnim: 0, handling: false, edgeHold: 0, superKind: null, superTime: 0,
           mul, match: freshMatchStats(),
@@ -578,6 +594,7 @@ export class MatchSim {
       this.setupPenalty(0);
     } else if (config.mode === 'tutorial') {
       this.setupKickoff(0);
+      this.tutorialRival = this.teamOf(1).find((p) => !p.isKeeper) ?? null;
       this.tutorialHero = this.ball.owner ?? this.teamOf(0).find((p) => !p.isKeeper) ?? null;
       this.phase = 'play';
     } else {
@@ -830,7 +847,7 @@ export class MatchSim {
     this.offStats.delete(info.id);
     p.energy = this.benchEnergy.get(info.id) ?? 1;
     this.benchEnergy.delete(info.id);
-    p.stamina = 1; p.charge = 0; p.passHeld = 0; p.passCharge = 0; p.kickAnim = 0; p.diveAnim = 0; p.stunAnim = 0; p.recover = 0; p.trickAnim = 0; p.trickKind = null; p.trickBoost = 0;
+    p.stamina = 1; p.charge = 0; p.passHeld = 0; p.passCharge = 0; p.kickAnim = 0; p.diveAnim = 0; p.stunAnim = 0; p.recover = 0; p.trickAnim = 0; p.trickKind = null; p.trickBoost = 0; p.lunge = 0; p.lungeRest = 0;
     p.celebrate = null; p.move = null; p.moveAnim = 0; p.queued = null; p.superKind = null; p.superTime = 0; p.holdTime = 0;
     if (this.superPending?.p === p) { this.superPending = null; this.superMeter[side] = 1; }
     const b = this.ball;
@@ -982,6 +999,7 @@ export class MatchSim {
     for (const p of this.players) {
       p.kickCooldown = Math.max(0, p.kickCooldown - dt);
       p.tackleTimer = Math.max(0, p.tackleTimer - dt);
+      p.lungeRest = Math.max(0, p.lungeRest - dt);
       p.touchTimer = Math.max(0, p.touchTimer - dt);
       p.stunAnim = Math.max(0, p.stunAnim - dt * 1.5);
       p.holdTime = this.ball.owner === p ? p.holdTime + dt : 0;
@@ -998,6 +1016,7 @@ export class MatchSim {
         if (p.superTime <= 0) p.superKind = null;
         else if (p.superKind === 'slide' && this.supersOn) { this.safely(() => this.superSlide(p)); continue; }
       }
+      if (p.lunge > 0) { this.runLunge(p, dt); continue; }
       if (this.keeperCommitted(p)) continue; // mid-dive or getting up: no steering until back on their feet
       if (p.isKeeper && p.handling && this.ball.owner === p && this.phase === 'play' && p.holdTime > KEEPER_HOLD_LIMIT) {
         this.keeperAutoLob(p);
@@ -1491,7 +1510,7 @@ export class MatchSim {
   private assisting(p: SimPlayer, input: InputState): boolean {
     const side = this.seatOf(p);
     if (!this.assist[side]) return false;
-    if (this.ball.owner === p || this.phase !== 'play' || Math.hypot(input.moveX, input.moveZ) > 0.15) {
+    if (this.ball.owner === p || this.phase !== 'play' || input.shoot || Math.hypot(input.moveX, input.moveZ) > 0.15) {
       this.assist[side] = false;
       return false;
     }
@@ -1525,6 +1544,10 @@ export class MatchSim {
       else if (input.lob && sp.kind !== 'penalty') this.takeSetPieceLob(p, sp.kind, aim);
       return;
     }
+    const seat = this.seatOf(p);
+    if (!input.shootHeld) this.shootLock[seat] = false;
+    else if (this.shootLock[seat]) input = { ...input, shootHeld: false };
+    if (input.shoot && this.startLunge(p, v(input.moveX, input.moveZ))) { this.shootLock[seat] = true; return; }
     // Everyone else can move about while a set piece is lined up (the ball is out of bounds to them).
     const want = v(input.moveX, input.moveZ);
     const l = len(want);
@@ -1532,7 +1555,8 @@ export class MatchSim {
     p.stamina = clamp(p.stamina + (sprinting ? -_dt / (3 * p.mul.stamina) : (_dt / 5) * p.mul.stamina), 0, 1);
     const sprint = sprinting ? 1.18 : 1;
     const dribble = this.ball.owner === p && p.trickBoost <= 0 ? 0.88 : 1;
-    const max = this.stats.speed * sprint * dribble * this.pace(p) * this.trickPace(p);
+    const stumble = p.lungeRest > LUNGE_REST - LUNGE_STUMBLE && this.ball.owner !== p ? 0.45 : 1;
+    const max = this.stats.speed * sprint * dribble * stumble * this.pace(p) * this.trickPace(p);
     let target = l > 0.05 ? v(want.x * max, want.z * max) : v();
     if (p.isKeeper && p.handling && this.ball.owner === p) target = this.keeperEdge(p, want, target);
     if (l > 0.05) p.runDir = norm(want);
@@ -1585,6 +1609,63 @@ export class MatchSim {
     }
   }
 
+  /** The other team has the ball (or had it last, while it is loose), so your Shoot button is a Tackle button. */
+  defending(side: Side): boolean {
+    if (this.phase !== 'play' || (this.mode !== 'match' && this.mode !== 'tutorial')) return false;
+    const has = this.ball.owner?.side ?? this.lastOwnerSide;
+    return has !== null && has !== side;
+  }
+
+  /** The Tackle button: a quick lunge at the ball, or the way the stick points if the ball is not near. False when it is not on. */
+  private startLunge(p: SimPlayer, stick: V2): boolean {
+    if (p.isKeeper || p.lungeRest > 0 || p.stunAnim > 0.2 || p.superKind || !this.defending(p.side)) return false;
+    const b = this.ball;
+    const near = dist(p.pos, b.pos) < LUNGE_SEES * this.stats.scale;
+    p.runDir = near ? norm(v(b.pos.x - p.pos.x, b.pos.z - p.pos.z)) : len(stick) > 0.05 ? norm(stick) : v(Math.cos(p.facing), Math.sin(p.facing));
+    p.lunge = LUNGE_TIME;
+    p.lungeRest = LUNGE_TIME + LUNGE_REST;
+    // This also shows the slide, and keeps the automatic tackle out of it: the lunge is settled in runLunge.
+    p.tackleTimer = LUNGE_TIME + 0.3;
+    return true;
+  }
+
+  /** One step of a lunge. Reaching the dribbler's ball gives one good chance to win it cleanly. */
+  private runLunge(p: SimPlayer, dt: number): void {
+    const b = this.ball, o = b.owner;
+    p.lunge = Math.max(0, p.lunge - dt);
+    if (this.phase !== 'play' || (o && o.side === p.side)) { p.lunge = 0; return; }
+    const max = this.stats.speed * LUNGE_PACE * this.pace(p);
+    this.steer(p, v(p.runDir.x * max, p.runDir.z * max), 60);
+    if (!o || !this.canBeTackled(o)) return;
+    if (dist(p.pos, b.pos) > 0.5 * this.stats.scale + 0.4 || b.y > 0.6 * this.stats.scale + 0.2) return;
+    p.lunge = 0;
+    const toBall = norm(v(b.pos.x - p.pos.x, b.pos.z - p.pos.z));
+    const behind = toBall.x * Math.cos(o.facing) + toBall.z * Math.sin(o.facing) > 0.3;
+    const bump = clamp(1 + (p.mul.strength - o.mul.strength) * 0.8, 0.6, 1.4);
+    // The learner always gets it. In a match it is much likelier than just running into them, and best from the front.
+    const chance = this.mode === 'tutorial' ? 1 : clamp((behind ? 0.4 : 0.75) * (0.55 + 0.45 * this.diff.humanTackle) * p.mul.tackle * bump, 0.1, 0.92);
+    if (Math.random() >= chance) {
+      if (!behind && !o.move) this.setMove(o, 'hop');
+      return;
+    }
+    p.lungeRest = 0;
+    p.match.tackles++;
+    o.kickCooldown = 0.6;
+    o.stunAnim = 1;
+    b.owner = p;
+    b.lastTouch = p;
+    b.assist = null;
+    b.wasPass = false;
+    b.vel = v(p.vel.x, p.vel.z);
+    p.holdTime = 0;
+    this.events.push({ type: 'tackle', side: p.side, player: p.info });
+  }
+
+  /** Keepers are safe in their own box, and nobody stops a Turbo Dash or a Bulldozer. */
+  private canBeTackled(o: SimPlayer): boolean {
+    return !(o.isKeeper && (o.handling || this.inOwnBox(o))) && o.superKind !== 'turbo' && o.superKind !== 'bulldozer';
+  }
+
   // ---------- AI ----------
 
   private driveAI(p: SimPlayer, dt: number): void {
@@ -1616,6 +1697,13 @@ export class MatchSim {
     }
     if (p.isKeeper) {
       this.driveKeeper(p, dt);
+      return;
+    }
+    if (p === this.tutorialRival) {
+      // Strolls to and fro with the ball at their feet, an easy one to win it from.
+      if (b.owner !== p) { this.moveTowards(p, p.home, 0.8); return; }
+      if (Math.abs(p.pos.z - p.aiTarget.z) < 0.5) p.aiTarget = v(p.home.x, p.pos.z > 0 ? -this.width * 0.2 : this.width * 0.2);
+      this.moveTowards(p, p.aiTarget, 0.35);
       return;
     }
     if (this.mode === 'tutorial') {
