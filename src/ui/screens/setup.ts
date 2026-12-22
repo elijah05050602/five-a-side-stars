@@ -1,8 +1,10 @@
 import { generateOpponent } from '../../data/defaults';
 import { cupInProgress, getLeague, getSettings, getTeam, getTeams, saveTeam, setLeague, setTournament, updateSettings } from '../../data/storage';
+import { drillBest, getProgress } from '../../data/progress';
 import type { Difficulty, Team } from '../../data/types';
 import { renderCareerStart } from './careerStart';
 import { kitsClash } from '../../game/kitTexture';
+import { DRILLS, DRILL_IDS, type DrillId } from '../../game/drills';
 import { WEATHER_CHOICES, type WeatherChoice } from '../../game/Weather';
 import { TIERS, createLeague } from '../../game/league';
 import { createTournament } from '../../game/tournament';
@@ -18,12 +20,12 @@ const MODE_INFO: Record<SetupMode, { title: string; go: string; blurb: string }>
   match: { title: 'Match Setup', go: '⚽ Kick Off!', blurb: '' },
   tournament: { title: 'Tournament', go: '🏆 Start the cup!', blurb: 'Four teams, two semi-finals and a final. Win both of your games to lift the trophy. Draws go to penalties!' },
   shootout: { title: 'Penalty Shoot-out', go: '🥅 Start the shoot-out!', blurb: 'Best of five penalties each, then sudden death. Hold shoot to power up and aim with the stick. In goal, move to dive!' },
-  training: { title: 'Shooting Training', go: '🎯 Start training!', blurb: 'Just you, a keeper and a bag of balls. Score as many as you can before the time runs out. Rocket shots count double!' },
+  training: { title: 'Training', go: '🎯 Start training!', blurb: '' },
   career: { title: 'Career', go: '', blurb: '' },
   league: { title: 'League', go: '📋 Start in Tier 5!', blurb: 'Five leagues, from the Acorn League at Tier 5 up to the Star Premier League at Tier 1. Play five matches a season: finish in the top two to go up, bottom to go down. The teams get tougher every tier. Your league is saved, so you can come back any time.' },
 };
 
-export function renderSetup(root: HTMLElement, router: Router, homeId?: string, mode: SetupMode = 'match'): void {
+export function renderSetup(root: HTMLElement, router: Router, homeId?: string, mode: SetupMode = 'match', drill: DrillId = 'shooting'): void {
   // A career starts by choosing your Star and then a team: a screen of its own.
   if (mode === 'career') { renderCareerStart(root, router, homeId); return; }
   const teams = getTeams();
@@ -68,6 +70,11 @@ export function renderSetup(root: HTMLElement, router: Router, homeId?: string, 
       <div class="screen setup">
         ${topBar(info.title, mode === 'tournament' ? 'cup' : mode === 'league' ? 'league' : 'none')}
         ${info.blurb ? `<p class="mode-blurb">${esc(info.blurb)}</p>` : ''}
+        ${mode === 'training' ? `<div class="card drill-pick">
+          <div class="pills" role="group" aria-label="Training game">${DRILL_IDS.map((d) => `<button class="pill ${d === drill ? 'is-active' : ''}" data-drill="${d}" ${pressed(d === drill)}>${DRILLS[d].icon} ${DRILLS[d].name}</button>`).join('')}</div>
+          <p aria-live="polite">${DRILLS[drill].blurb}</p>
+          <p class="muted small">Your best: ${drillBest(getProgress(), drill)} points</p>
+        </div>` : ''}
         <div class="vs ${solo || mode === 'tournament' ? 'vs-solo' : ''}">
           <div class="card vs-card">
             <span class="muted">${coop ? 'Player 1 and Player 2' : 'Your team'}</span>
@@ -134,6 +141,7 @@ export function renderSetup(root: HTMLElement, router: Router, homeId?: string, 
       if (twoPlayer && mode === 'tournament' && opponentId === 'cpu') pickSecondTeam();
       render();
     }));
+    root.querySelectorAll<HTMLElement>('[data-drill]').forEach((b) => b.addEventListener('click', () => { drill = b.dataset.drill as DrillId; render(); }));
     root.querySelectorAll<HTMLElement>('[data-len]').forEach((b) => b.addEventListener('click', () => { halfSeconds = Number(b.dataset.len); render(); }));
     root.querySelectorAll<HTMLElement>('[data-weather]').forEach((b) => b.addEventListener('click', () => { weather = b.dataset.weather as WeatherChoice; render(); }));
     root.querySelector('#s-go')!.addEventListener('click', async () => {
@@ -154,7 +162,7 @@ export function renderSetup(root: HTMLElement, router: Router, homeId?: string, 
         return;
       }
       const [h, a] = resolveKits(home, awayTeam);
-      router.startMatch({ home: h, away: a, difficulty, halfSeconds, twoPlayer, coop, weather, mode: mode === 'training' ? 'training' : mode === 'shootout' ? 'shootout' : 'match' });
+      router.startMatch({ home: h, away: a, difficulty, halfSeconds, twoPlayer, coop, weather, mode: mode === 'training' ? 'training' : mode === 'shootout' ? 'shootout' : 'match', ...(mode === 'training' ? { drill } : {}) });
     });
     restoreFocus(root, focused);
   };

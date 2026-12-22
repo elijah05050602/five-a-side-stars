@@ -3,7 +3,10 @@ import { loadSave, persist } from './storage';
 import type { AgeGroup } from './types';
 import type { SeasonRecord } from '../game/league';
 import { DAILIES, moveDaily, type DailyDef, type DailyState } from './daily';
+import { DRILLS, type DrillId } from '../game/drills';
 import { SEASON_AWARD_IDS, awardsFor, type SeasonAwardId } from '../game/seasonAwards';
+
+export type DrillBests = Partial<Record<Exclude<DrillId, 'shooting'>, number>>;
 
 /** Everything the sticker album and unlockables are built from. Lives in the save file. */
 export interface Progress {
@@ -15,7 +18,9 @@ export interface Progress {
   goalsAgainst: number;
   trophies: number;
   shootoutsWon: number;
+  /** Best in the shooting game, and in each of the others that has been played. */
   trainingBest: number;
+  drillBests: DrillBests;
   agesPlayed: AgeGroup[];
   stickers: string[];
   /** How many times a sticker that can be won again (a tier title) has been won, by sticker id. */
@@ -25,7 +30,7 @@ export interface Progress {
 }
 
 export function freshProgress(): Progress {
-  return { played: 0, won: 0, drawn: 0, lost: 0, goalsFor: 0, goalsAgainst: 0, trophies: 0, shootoutsWon: 0, trainingBest: 0, agesPlayed: [], stickers: [], counts: {}, daily: null };
+  return { played: 0, won: 0, drawn: 0, lost: 0, goalsFor: 0, goalsAgainst: 0, trophies: 0, shootoutsWon: 0, trainingBest: 0, drillBests: {}, agesPlayed: [], stickers: [], counts: {}, daily: null };
 }
 
 export interface Sticker {
@@ -46,6 +51,9 @@ export const STICKERS: Sticker[] = [
   { id: 'comeback', emoji: '🔁', name: 'Comeback Kings', how: 'Win after going a goal behind.', unlocks: '🦄' },
   { id: 'shootout', emoji: '🥅', name: 'Spot-kick Star', how: 'Win a penalty shoot-out.', unlocks: '🎯' },
   { id: 'training-10', emoji: '🎯', name: 'Sharp Shooter', how: 'Score 10 points in one training session.' },
+  { id: 'drill-dribble', emoji: '🚧', name: 'Cone Wizard', how: `Score ${DRILLS.dribble.great} points in one dribbling session.` },
+  { id: 'drill-passing', emoji: '🤝', name: 'Pass Master', how: `Score ${DRILLS.passing.great} points in one passing session.` },
+  { id: 'drill-keeper', emoji: '🐙', name: 'Octopus Arms', how: `Score ${DRILLS.keeper.great} points in one goalkeeping session.` },
   { id: 'trophy', emoji: '🏆', name: 'Champions', how: 'Win a tournament.', unlocks: '🐉' },
   { id: 'two-player', emoji: '👯', name: 'Best Mates', how: 'Play a two-player match.' },
   { id: 'all-ages', emoji: '📏', name: 'Growing Up', how: 'Play a match with a team from every age group.', unlocks: '🦖' },
@@ -112,6 +120,11 @@ export function getProgress(): Progress {
   return save.progress;
 }
 
+/** The best score in a training game. */
+export function drillBest(p: Progress, drill: DrillId): number {
+  return drill === 'shooting' ? p.trainingBest : p.drillBests[drill] ?? 0;
+}
+
 export function hasSticker(id: string): boolean {
   return getProgress().stickers.includes(id);
 }
@@ -143,6 +156,12 @@ export function recordResult(r: MatchResult): Sticker[] {
   const out: Sticker[] = [];
   const [h, a] = r.score;
   if (r.mode === 'training') {
+    if (r.drill && r.drill !== 'shooting') {
+      p.drillBests[r.drill] = Math.max(drillBest(p, r.drill), r.trainingPoints);
+      if (r.trainingPoints >= DRILLS[r.drill].great) award(p, `drill-${r.drill}`, out);
+      persist();
+      return out;
+    }
     p.trainingBest = Math.max(p.trainingBest, r.trainingPoints);
     if (r.trainingPoints >= 10) award(p, 'training-10', out);
     persist();

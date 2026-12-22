@@ -18,6 +18,8 @@ import { Commentary } from './voice';
 import { music } from './music';
 import { getSettings } from '../data/storage';
 import { TutorialCoach } from './tutorial';
+import { DrillProps } from './drillProps';
+import type { DrillId } from './drills';
 import { batchStatic } from './batchStatic';
 import { graphicsProfile, type GraphicsProfile } from './graphics';
 import { EXPOSURE, TONE_MAPPING, disposeObject } from './renderer';
@@ -90,6 +92,8 @@ export interface MatchResult {
   /** Penalty-by-penalty record in a shoot-out (true = scored). */
   shootout: [boolean[], boolean[]] | null;
   trainingPoints: number;
+  /** Which training game it was (missing means shooting). */
+  drill?: DrillId;
   twoPlayer: boolean;
 }
 
@@ -162,6 +166,8 @@ export class MatchScene {
   /** First-time tutorial coach and its glowing star, when this is the tutorial. */
   private readonly coach: TutorialCoach | null = null;
   private readonly marker = new THREE.Group();
+  /** The cones and star of a training game. */
+  private readonly drillProps: DrillProps | null = null;
   private readonly gfx: GraphicsProfile;
   /** The streak behind a rocket of a shot and the dust and grass puffs; none of it when motion is calm. */
   private readonly trail: BallTrail;
@@ -298,6 +304,11 @@ export class MatchScene {
       this.scene.add(this.marker);
     }
 
+    if (this.sim.drill) {
+      this.drillProps = new DrillProps(this.sim.drill, this.sim.stats.scale, this.calm);
+      this.scene.add(this.drillProps.group);
+    }
+
     this.hud = renderHud(uiRoot, this.sim, {
       onPause: () => this.sim.togglePause(),
       onResume: () => this.sim.togglePause(),
@@ -312,7 +323,7 @@ export class MatchScene {
     }, this.coach ?? undefined);
     // Name the ground in the commentary ticker as the players come out.
     if (options.resume) this.hud.say(`Welcome back! It is ${this.sim.score[0]}-${this.sim.score[1]}.`);
-    else if (this.sim.mode !== 'tutorial') this.hud.say(`Today's match is at ${this.ground.name}!`);
+    else if (this.sim.mode !== 'tutorial' && !this.sim.drill) this.hud.say(`Today's match is at ${this.ground.name}!`);
     this.input.attachJoystick(this.hud.joystickZone, this.hud.joystickBase, this.hud.joystickKnob);
     this.input.attachButton(this.hud.btnShoot, 'shoot');
     this.input.attachButton(this.hud.btnPass, 'pass');
@@ -614,6 +625,7 @@ export class MatchScene {
       played: this.sim.mode === 'match' ? this.sim.playedShare() : undefined,
       shootout: this.sim.shootout ? [[...this.sim.shootout.results[0]], [...this.sim.shootout.results[1]]] : null,
       trainingPoints: this.sim.trainingPoints,
+      ...(this.sim.drill ? { drill: this.sim.drill.id } : {}),
       twoPlayer: this.sim.config.humanSide2 != null,
     };
   }
@@ -752,6 +764,8 @@ export class MatchScene {
         star.position.y = 2.1 + Math.sin(now / 250) * 0.15;
       }
     }
+    this.drillProps?.face(this.upfield);
+    this.drillProps?.update(dt, now);
     const lines = this.commentator.onEvents(this.sim, this.sim.events);
     this.hud.update(this.sim, this.sim.events, lines);
     this.sim.events.length = 0;
@@ -809,7 +823,7 @@ export class MatchScene {
       const st: AnimState = { speed, kick: p.kickAnim, dive: p.diveAnim, diveDir: p.diveDir, stun: p.stunAnim, tackle: p.tackleTimer, scale, wobble, mood, gazeX, gazeY, cheer: celebrating === p.side, trick: p.trickKind, trickT: p.trickAnim, trickDir: p.trickDir, trickFrom: p.trickFrom,
         dribble: b.owner === p && !p.isKeeper && this.sim.phase === 'play', recover: Math.min(1, p.recover / DIVE_RECOVER), strafe: -p.vel.x * Math.sin(p.facing) + p.vel.z * Math.cos(p.facing),
         celebrate: celebrating >= 0 ? p.celebrate : null, celebrateT: this.sim.phaseTimer, move: p.move, moveAnim: p.moveAnim, hold: b.owner === p && p.handling,
-        kickKind: p.kickKind, charge: p.charge, ready: this.sim.phase === 'kickoff' && b.owner !== p, call: p === this.caller,
+        kickKind: p.kickKind, charge: p.charge, ready: this.sim.phase === 'kickoff' && b.owner !== p, call: p === (this.sim.drill?.target ?? this.caller),
         throwIn: this.sim.phase === 'setpiece' && sp?.kind === 'throwin' && sp.taker === p && b.owner === p };
       if (this.cut && p === this.cut.p) {
         // The hero strikes a pose while everyone else is frozen mid-stride.
@@ -835,6 +849,10 @@ export class MatchScene {
         ? new THREE.Vector3(b.pos.x * 0.6 + c1.pos.x * 0.2 + c2.pos.x * 0.2, 0, b.pos.z * 0.6 + c1.pos.z * 0.2 + c2.pos.z * 0.2)
         : new THREE.Vector3(b.pos.x * 0.65 + c1.pos.x * 0.35, 0, b.pos.z * 0.65 + c1.pos.z * 0.35))
       : new THREE.Vector3(b.pos.x, 0, b.pos.z);
+    // Keep where to go next on screen too: the next gate, or the whole square of team-mates.
+    const drill = this.sim.drill;
+    if (drill?.id === 'passing') focus.multiplyScalar(0.25);
+    else if (drill?.id === 'dribble' && drill.marker) focus.lerp(new THREE.Vector3(drill.marker.x, 0, drill.marker.z), 0.35);
     // Set pieces happen out by the lines, so let the camera follow further out for them.
     const wide = this.sim.phase === 'setpiece' ? 1.25 : 1;
     if (!hero) {
@@ -1121,6 +1139,7 @@ export class MatchScene {
     disposeObject(this.puffs.group);
     disposeObject(this.aura.group);
     disposeObject(this.marker);
+    if (this.drillProps) disposeObject(this.drillProps.group);
     if (this.ceremony) { this.ceremony.dispose(); disposeObject(this.ceremony.group); this.ceremony = null; }
     this.sun.dispose();
     // Nobody is wearing a kit or pulling a face now: free the cached ones, bar any still held.

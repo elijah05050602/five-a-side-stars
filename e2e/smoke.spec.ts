@@ -594,3 +594,23 @@ test('a career starts in three short steps, and Back goes back one', async ({ pa
   expect(saved.settings.halfLengthSeconds).toBe(60);
   expect(errors).toEqual([]);
 });
+
+test('each training game can be picked, played and scored', async ({ page }) => {
+  const errors: string[] = [];
+  await toLobby(page, errors);
+  await page.locator('#m-train').click();
+  for (const [id, name] of [['dribble', 'Dribbling'], ['passing', 'Passing'], ['keeper', 'Goalkeeping']]) {
+    await page.locator(`[data-drill="${id}"]`).click();
+    await expect(page.locator(`[data-drill="${id}"]`)).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#s-go').click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __match?: { sim: { drill?: { id: string } } } }).__match?.sim.drill?.id)).toBe(id);
+    await expect(page.locator('#hud-tip')).not.toBeEmpty();
+    await page.evaluate(() => { const s = (window as DebugWindow).__match!.sim; s.clock = s.config.halfSeconds; });
+    await page.locator('#ov-finish').click();
+    await expect(page.locator('.results-card')).toContainText(name);
+    // Play again comes back to the same game.
+    await page.locator('#r-again').click();
+    await expect(page.locator(`[data-drill="${id}"]`)).toHaveAttribute('aria-pressed', 'true');
+  }
+  expect(errors).toEqual([]);
+});

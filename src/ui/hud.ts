@@ -4,6 +4,7 @@ import { wireDragSwap } from './dragSwap';
 import { askConfirm, closePop } from './dialog';
 import { soundSettings, wireSoundSettings } from './soundSettings';
 import { graphicsSettings, wireGraphicsSettings } from './graphicsSettings';
+import { DRILLS } from '../game/drills';
 import { TUTORIAL_STEPS, type TutorialCoach, type TutorialStep } from '../game/tutorial';
 import { getSettings } from '../data/storage';
 import { CAMERA_HEIGHTS, CAMERA_HEIGHT_LABELS, PORTRAIT_VIEW_LABELS, controlsSentence, firstKey, getControls, moveKeysLabel, saveControls, type CameraHeight, type PortraitView } from '../data/controls';
@@ -114,7 +115,7 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
         ${mode === 'training' ? `
         <div class="sb-team sb-home">${badgeSvg(home.badge, 30)}<span class="sb-name">${esc(home.short)}</span></div>
         <div class="sb-score sb-points"><span id="sb-h">0</span><small>pts</small></div>
-        <div class="sb-team sb-away"><span class="sb-name">🎯</span></div>
+        <div class="sb-team sb-away"><span class="sb-name">${DRILLS[sim.drill?.id ?? 'shooting'].icon}</span></div>
         <div class="sb-clock"><span id="sb-clock">0:00</span><span class="sb-half" id="sb-half">left</span></div>` : `
         <div class="sb-team sb-home">${badgeSvg(home.badge, 30)}<span class="sb-name">${esc(home.short)}</span></div>
         <div class="sb-score"><span id="sb-h">0</span><span class="sb-dash">–</span><span id="sb-a">0</span></div>
@@ -311,6 +312,7 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
   const pensH = root.querySelector<HTMLElement>('#pens-h');
   const pensA = root.querySelector<HTMLElement>('#pens-a');
   let bannerTimer = 0;
+  let drillMoved = false;
   let lastPhase = '';
   let lastPens = -1;
   let lastTaking: number | null = null;
@@ -468,7 +470,7 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
             : mode === 'shootout'
             ? '<p class="muted">Taking a penalty: hold shoot to power up, aim with the stick, release to kick. In goal: push left or right to dive.</p>'
             : mode === 'training'
-              ? '<p class="muted">Collect the ball, run at goal and hold shoot to power up. Hard shots that fly in are worth 2 points.</p>'
+              ? s.drill ? `<p class="muted">${esc(DRILLS[s.drill.id].blurb)}</p>` : '<p class="muted">Collect the ball, run at goal and hold shoot to power up. Hard shots that fly in are worth 2 points.</p>'
               : s.config.humanSide2 != null
                 ? `<p class="muted">${s.coop ? 'You are on the same team, so pass to each other!<br/>' : ''}<strong>Player 1:</strong> ${esc(controlsSentence('p1'))}.<br/><strong>Player 2:</strong> ${esc(controlsSentence('p2'))}.</p>`
                 : touch
@@ -696,6 +698,10 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
           announce(`Goal for ${team.name}! ${ev.player.name}${own ? ', own goal' : ''}. ${scoreLine(s)}.`);
           if (mode !== 'training') celebrate(root, team.kit, ev.side!);
           confetti(root, team.kit.shirt, team.kit.shirt2);
+        } else if (ev.type === 'drill') {
+          const plus = ev.points ? `+${ev.points}` : '';
+          showBanner(`<div class="save-text">${esc([ev.text, plus].filter(Boolean).join(' '))}</div>`, ev.text ? 1300 : 600);
+          if (ev.text) announce(`${ev.text} ${plus}`);
         } else if (ev.type === 'save') {
           showBanner(`<div class="save-text">${pickLine(SAVE_LINES)} Great save, ${esc(ev.player?.name ?? 'keeper')}!</div>`, 1200);
           if (said) say(said);
@@ -736,6 +742,12 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
           : mine.kind === 'goalkick' ? `Goal kick: hold ${keys.shoot} to boot it, or ${keys.pass} to a team-mate`
           : mine.kind === 'freekick' ? `Free kick: aim, then hold ${keys.shoot} to shoot or ${keys.pass} to pass`
           : `Penalty: aim, hold ${keys.shoot} and let go!`;
+        if (tip.textContent !== text) tip.textContent = text;
+      }
+      if (s.drill) {
+        // Say what to do at the start, then keep out of the way of the messages.
+        if (events.some((ev) => ev.type === 'drill')) drillMoved = true;
+        const text = s.clock < 8 && !drillMoved ? DRILLS[s.drill.id].tip(touch ? 'tap Pass' : `press ${tipKeys('solo').pass}`) : '';
         if (tip.textContent !== text) tip.textContent = text;
       }
       if (s.phase !== lastPhase) {

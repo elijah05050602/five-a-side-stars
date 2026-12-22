@@ -1,6 +1,7 @@
 import { getTournament } from '../data/storage';
 import type { Difficulty, Team } from '../data/types';
 import type { MatchResult, SimMode } from '../game/MatchScene';
+import type { DrillId } from '../game/drills';
 import type { WeatherChoice } from '../game/Weather';
 import type { Resume } from '../game/savedMatch';
 import type { TournamentState } from '../game/tournament';
@@ -34,6 +35,8 @@ export interface StartOptions {
   /** Two players together on the home side, against the computer. */
   coop?: boolean;
   mode?: SimMode;
+  /** Training: which game. */
+  drill?: DrillId;
   tournament?: TournamentState;
   /** League match: the result feeds the saved league table. */
   league?: boolean;
@@ -64,7 +67,7 @@ export type Screen =
   | { name: 'menu' }
   | { name: 'teams' }
   | { name: 'builder'; teamId?: string }
-  | { name: 'setup'; homeId?: string; mode?: SetupMode }
+  | { name: 'setup'; homeId?: string; mode?: SetupMode; drill?: DrillId }
   | { name: 'results'; result: MatchResult; summary: ResultSummary; tournament?: TournamentState; league?: boolean; career?: boolean }
   /** The cup in the save when no state is given. */
   | { name: 'tournament'; state?: TournamentState }
@@ -119,7 +122,7 @@ function drawScreen(root: HTMLElement, screen: Screen, router: Router): void {
     case 'menu': return renderMenu(root, router);
     case 'teams': return renderTeams(root, router);
     case 'builder': return renderBuilder(root, router, screen.teamId);
-    case 'setup': return renderSetup(root, router, screen.homeId, screen.mode ?? 'match');
+    case 'setup': return renderSetup(root, router, screen.homeId, screen.mode ?? 'match', screen.drill);
     case 'results': return renderResults(root, router, screen.result, screen.summary, screen.tournament, screen.league, screen.career);
     case 'tournament': {
       const cup = screen.state ?? getTournament();

@@ -50,6 +50,16 @@ describe('progress and stickers', () => {
     expect(getProgress().shootoutsWon).toBe(1);
   });
 
+  it('keeps a best score and a sticker for each training game', () => {
+    resetAll();
+    const session = (drill: 'dribble' | 'passing' | 'keeper', trainingPoints: number) => recordResult(match([0, 0], [], { mode: 'training', drill, trainingPoints })).map((s) => s.id);
+    expect(session('dribble', 12)).toEqual([]);
+    expect(session('dribble', 9)).toEqual([]);
+    expect(session('keeper', 30)).toEqual(['drill-keeper']);
+    expect(getProgress().drillBests).toEqual({ dribble: 12, keeper: 30 });
+    expect(getProgress().trainingBest).toBe(0);
+  });
+
   it('league and cup wins add their stickers once', () => {
     resetAll();
     expect(recordSeason({ season: 1, tier: 5, position: 1, outcome: 'promoted' }).map((s) => s.id)).toEqual(['promoted']);

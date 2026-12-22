@@ -474,6 +474,7 @@ input[type='checkbox']:checked { background-color: var(--yellow); background-ima
 .ft-trophy { font-weight: 800; color: var(--navy); margin: 4px 0 8px; }
 /* The star meter: a bar for keyboard and controller players, a ring round the Trick button on a touch screen. */
 .bar-fill.bar-super { background: linear-gradient(90deg, #ffb703, #ffd23f, #fff3a0); }
+.bar-super-row[hidden] { display: none; }
 .bar-super-row.is-ready .bar-label { color: #ffd23f; }
 .bar-super-row.is-ready .bar-track { box-shadow: 0 0 10px 2px rgba(255,210,63,0.9); animation: sc-ready 0.6s ease-in-out infinite alternate; }
 @keyframes sc-ready { from { filter: brightness(1); } to { filter: brightness(1.35); } }
@@ -501,6 +502,12 @@ input[type='checkbox']:checked { background-color: var(--yellow); background-ima
 /* ---------- Phase 4: modes, cup, stickers ---------- */
 .mode-blurb { max-width: 640px; margin: 0 auto 14px; text-align: center; color: var(--navy); opacity: .85; font-size: 1.05rem; }
 .vs-solo { justify-content: center; }
+.hud-training .hud-tip:not(:empty) { padding: 8px 16px; border-radius: 14px; background: rgba(13,28,45,.72); }
+.hud-training .hud-tip { top: 84px; width: max-content; max-width: min(90vw, 560px); }
+.vs-solo > .vs-card:only-child { grid-column: 1 / -1; justify-self: center; width: min(100%, 480px); }
+.drill-pick { max-width: 640px; margin: 0 auto 14px; text-align: center; }
+.drill-pick .pills { justify-content: center; }
+.drill-pick p { margin: 10px 0 0; }
 .cup-marks { font-size: 2rem; justify-content: center; }
 .small { font-size: .85rem; }
 .icon-tile.is-locked { opacity: .45; position: relative; cursor: not-allowed; }

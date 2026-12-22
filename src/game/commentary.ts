@@ -335,6 +335,7 @@ export class Commentator {
       }
       case 'fulltime': {
         const [h, a] = sim.score;
+        if (sim.drill) return `Time is up! ${sim.trainingPoints} points. Great work!`; // the recorded lines are about shooting
         if (sim.mode === 'training') return this.say('trainingOver', { points: sim.trainingPoints });
         if (sim.mode === 'shootout') return this.say('shootoutOver', { winner: this.teamName(sim, h > a ? 0 : 1), score: h > a ? `${h}-${a}` : `${a}-${h}` });
         if (h === a) return this.say('fulltimeDraw', { score: scoreText(sim.score) }, sim.score);
@@ -349,6 +350,7 @@ export class Commentator {
 
   /** Call every frame: resolves watched shots and fills quiet spells. */
   onFrame(sim: MatchSim, dt: number): string | null {
+    if (sim.drill) return null; // its own messages say how it is going
     const rng = this.rng;
     if (this.watch && sim.mode !== 'shootout') {
       const w = this.watch;
