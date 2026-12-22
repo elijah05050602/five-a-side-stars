@@ -39,13 +39,14 @@ const yes = (ok: boolean) => (ok ? 1 : 0);
 
 /**
  * One a day in this order, then round again. Neighbours ask for different things. Each has to be within
- * reach of a match or two, so there is none for headers: only about 1 cross in 50 is met with one.
+ * reach of a few matches.
  */
 export const DAILIES: DailyDef[] = [
   { id: 'daily-goals', emoji: '🚀', sticker: 'Goal Getter', text: 'Score 3 goals', mode: 'match', target: 3, measure: (r) => mine(r).length },
   { id: 'daily-saves', emoji: '🐙', sticker: 'Eight Arms', text: 'Make 5 saves', mode: 'match', target: 5, measure: (r) => total(r, 'saves') },
   { id: 'daily-pens', emoji: '🎈', sticker: 'Cool as a Balloon', text: 'Score 3 penalties in a shoot-out', mode: 'shootout', target: 3, measure: (r) => r.shootout?.[0].filter(Boolean).length ?? 0 },
   { id: 'daily-tricks', emoji: '🦒', sticker: 'Show Off', text: 'Beat 3 defenders with skill moves', mode: 'match', target: 3, measure: (r) => total(r, 'tricks') },
+  { id: 'daily-header', emoji: '🦩', sticker: 'Head and Shoulders', text: 'Score a header from a cross', mode: 'match', target: 1, measure: (r) => mine(r).filter((g) => g.header).length },
   { id: 'daily-passes', emoji: '🐝', sticker: 'Busy Bees', text: 'Make 20 passes', mode: 'match', target: 20, measure: (r) => total(r, 'passes') },
   { id: 'daily-training', emoji: '🏹', sticker: 'On Target', text: 'Score 5 points in training', mode: 'training', target: 5, measure: (r) => r.trainingPoints },
   { id: 'daily-tackles', emoji: '🦀', sticker: 'Super Snapper', text: 'Win the ball 5 times', mode: 'match', target: 5, measure: (r) => total(r, 'tackles') },

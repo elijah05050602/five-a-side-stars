@@ -321,8 +321,9 @@ describe('passing and lobs', () => {
     defender.pos = { x: L - 1, z: W - 5 }; // marking the near post, out of the cross's path
     sim.lob(p, null);
     expect(sim.ball.receiver).toBe(mate);
-    runUntil(sim, (s) => s.ball.owner !== null, 60 * 4);
-    expect(sim.ball.owner).toBe(mate);
+    // They get to it first, whether they head it at goal or bring it down.
+    runUntil(sim, (s) => s.ball.lastTouch !== p, 60 * 4);
+    expect(sim.ball.lastTouch).toBe(mate);
   });
 
   it('a cross dropping at head height in the box is headed at goal', () => {
@@ -339,6 +340,41 @@ describe('passing and lobs', () => {
     expect(mate.move).toBe('header');
     expect(sim.ball.lastKick).toBe(mate);
     expect(sim.ball.vel.x).toBeGreaterThan(0); // towards the goal it attacks
+  });
+
+  it('a cross finds the head of a team-mate running in, over a defender in its path', () => {
+    const { sim, p, mate, defender } = lane();
+    const L = sim.length / 2, W = sim.width / 2;
+    sim.config.humanSide = 0;
+    let headed = 0;
+    for (let i = 0; i < 20; i++) {
+      for (const q of sim.players) { q.vel = { x: 0, z: 0 }; q.kickCooldown = 0; if (q !== p && q !== mate && !q.isKeeper) q.pos = { x: -L + 2, z: q.pos.z }; }
+      sim.phase = 'play';
+      p.pos = { x: L - 4, z: W - 1 };
+      mate.pos = { x: L - (sim.width * 0.26 + 0.6) - 1.5, z: 0 };
+      defender.pos = { x: L - 4.5, z: W - 3 };
+      sim.ball.pos = { ...p.pos }; sim.ball.y = 0; sim.ball.owner = p;
+      sim.lob(p, null);
+      expect(sim.ball.cross).toBe(true);
+      sim.events.length = 0;
+      for (let n = 0; n < 90; n++) sim.step(1 / 60, IDLE_INPUT);
+      if (sim.events.some((e) => e.type === 'shot' && e.header && e.side === 0)) headed++;
+    }
+    expect(headed).toBeGreaterThanOrEqual(12);
+  });
+
+  it('says when a goal was a header, but not when the scorer brought it down first', () => {
+    for (const headed of [true, false]) {
+      const { sim, mate } = lane();
+      const b = sim.ball, L = sim.length / 2;
+      for (const q of sim.players) if (q !== mate) q.pos = { x: -L + 2, z: 3 };
+      mate.kickCooldown = 9;
+      b.owner = null; b.lastKick = b.lastTouch = mate; b.headed = headed;
+      b.pos = { x: L - 1, z: 0 }; b.y = 0.3; b.vy = 0; b.vel = { x: 12, z: 0 };
+      runUntil(sim, (s) => s.goals.length > 0, 120);
+      expect(sim.goals[0]).toMatchObject({ side: 0 });
+      expect(sim.goals[0].header).toBe(headed ? true : undefined);
+    }
   });
 
   it('a ground pass along the same lane is cut out by the defender', () => {

@@ -74,6 +74,7 @@ describe('the daily challenge', () => {
     for (const [id, stat] of [['daily-saves', 'saves'], ['daily-tricks', 'tricks'], ['daily-passes', 'passes'], ['daily-tackles', 'tackles'], ['daily-trick', 'tricks'], ['daily-assist', 'assists'], ['daily-shots', 'shots']] as const) expect(m(id, { players: did(stat, 4) }), id).toBe(4);
     expect(m('daily-early', { goals: [goal(0, 19), goal(0, 20)] })).toBe(1);
     expect(m('daily-late', { goals: [goal(0, 19), goal(0, 20), goal(1, 30)] })).toBe(1);
+    expect(m('daily-header', { goals: [{ ...goal(0), header: true }, goal(0), { ...goal(1), header: true }] })).toBe(1);
     expect([m('daily-win', { score: [2, 1] }), m('daily-win', { score: [1, 1] })]).toEqual([1, 0]);
     expect([m('daily-tight', { score: [0, 1] }), m('daily-tight', { score: [4, 2] })]).toEqual([1, 0]);
     expect([m('daily-first', { goals: [goal(0), goal(1)] }), m('daily-first', { goals: [goal(1), goal(0)] }), m('daily-first', {})]).toEqual([1, 0, 0]);
