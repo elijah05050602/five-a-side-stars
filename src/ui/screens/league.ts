@@ -10,6 +10,7 @@ import { leagueLookup, openLeagueTeamPage, seasonAwardsHtml, statsHtml, teamStat
 import { topBar, wire, ordinal, stickerBanner } from './shared';
 import type { Router } from '../screens';
 import { askConfirm } from '../dialog';
+import { listenButton } from '../readAloud';
 
 export function renderLeague(root: HTMLElement, router: Router): void {
   const ls = getLeague();
@@ -50,7 +51,7 @@ export function renderLeague(root: HTMLElement, router: Router): void {
         <p>${esc(info.blurb)} · Season ${ls.season}</p>
         <div class="tier-ladder">${TIERS.map((t) => `<span class="rung ${t.tier === ls.tier ? 'is-here' : ''} ${t.tier >= ls.bestTier && t.tier !== ls.tier ? 'is-reached' : ''}" title="${esc(t.name)}">${t.tier}</span>`).join('')}</div>
       </div>
-      ${outcome ? `<div class="card outcome-card outcome-${outcome.outcome}"><h3>Season over</h3><p>${esc(outcomeText)}</p>${seasonAwardsHtml(outcome.awards, leagueLookup(ls, you), you)}${stickerBanner(stickers)}</div>` : ''}
+      ${outcome ? `<div class="card outcome-card outcome-${outcome.outcome}" data-read>${listenButton('end of the season')}<h3>Season over</h3><p>${esc(outcomeText)}</p>${seasonAwardsHtml(outcome.awards, leagueLookup(ls, you), you)}${stickerBanner(stickers)}</div>` : ''}
       ${preview}
       <div class="league-body">
         <div class="table-area">${tableArea()}</div>

@@ -12,6 +12,7 @@ import { gameRenderer, showDrawError } from './game/renderer';
 import { canLeaveScreen, finishMatch, goBack, leaveScreen, playAhead, renderScreen, trophyFor, type Router, type Screen, type StartOptions } from './ui/screens';
 import { armBack, initBackButton } from './ui/backButton';
 import { closePop } from './ui/dialog';
+import { initReadAloud } from './ui/readAloud';
 import type { Occasion } from './game/grounds';
 
 // Straight away rather than on 'load': the service worker then stores every file of the game while
@@ -30,6 +31,7 @@ let current: Screen['name'] | 'match' = 'menu';
 loadSave();
 applyMotionSetting();
 watchMotionSetting();
+initReadAloud();
 // An installed game asks the browser to keep its save even when space runs low (in a tab, the Parents Zone offers it).
 if (window.matchMedia?.('(display-mode: standalone), (display-mode: fullscreen)').matches) void requestPersistentStorage();
 // Fetch the kid model now so the first match and the team builder start with it ready.

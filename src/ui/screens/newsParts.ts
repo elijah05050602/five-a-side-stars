@@ -2,24 +2,25 @@
 import type { MatchPreview, MatchReport, PreviewSide } from '../../game/news';
 import { esc } from '../hud';
 import { badgeSvg } from '../kitPreview';
+import { listenButton, sayForm } from '../readAloud';
 import { formIcons } from './worldParts';
 import { ordinal } from './shared';
 
-const masthead = (label: string) => `<div class="gazette-mast"><span>📰 The Goal Rush Gazette</span><span class="muted small">${esc(label)}</span></div>`;
+const masthead = (label: string) => `<div class="gazette-mast"><span>📰 The Goal Rush Gazette</span><span class="muted small">${esc(label)}</span>${listenButton(label.toLowerCase())}</div>`;
 
 function sideHtml(s: PreviewSide): string {
   return `<div class="gz-side">
     ${badgeSvg(s.team.badge, 40)}
     <strong>${esc(s.team.name)}</strong>
     <span class="muted small">${s.position ? `${ordinal(s.position)} in the table` : ''}</span>
-    <span class="gz-form" title="Last five results">${formIcons(s.form)}</span>
+    <span class="gz-form" data-say="${sayForm(s.form)}" title="Last five results">${formIcons(s.form)}</span>
     ${s.watch ? `<span class="small">⭐ Watch: <strong>${esc(s.watch.name)}</strong> #${s.watch.number}<br/><span class="muted">${esc(s.watch.why)}</span></span>` : ''}
   </div>`;
 }
 
 /** The preview before a match. */
 export function previewHtml(p: MatchPreview): string {
-  return `<div class="card gazette ${p.rival ? 'is-rival' : ''}">
+  return `<div class="card gazette ${p.rival ? 'is-rival' : ''}" data-read>
     ${masthead('Match preview')}
     <h3 class="gz-head">${esc(p.headline)}</h3>
     <div class="gz-sides">${sideHtml(p.home)}<span class="gz-vs">VS</span>${sideHtml(p.away)}</div>
@@ -29,7 +30,7 @@ export function previewHtml(p: MatchPreview): string {
 
 /** The front page after a match. */
 export function reportHtml(r: MatchReport): string {
-  return `<div class="gazette gazette-front">
+  return `<div class="gazette gazette-front" data-read>
     ${masthead('Full-time report')}
     <h3 class="gz-head">${esc(r.headline)}</h3>
     <p class="gz-stand">${esc(r.standfirst)}</p>

@@ -4,6 +4,7 @@ import type { MatchResult, SimMode } from '../game/MatchScene';
 import type { WeatherChoice } from '../game/Weather';
 import type { TournamentState } from '../game/tournament';
 import { renderControls } from './controlsScreen';
+import { stopReading } from './readAloud';
 import { state, wire } from './screens/shared';
 import type { ResultSummary } from './screens/results';
 import { renderMenu } from './screens/menu';
@@ -71,6 +72,7 @@ export type Screen =
 
 /** Tear down the current screen (its window listeners included). Matches call this before they start. */
 export function leaveScreen(): void {
+  stopReading();
   state.cleanup?.();
   state.cleanup = null;
   state.onEscape = null;

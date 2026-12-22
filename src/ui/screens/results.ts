@@ -11,6 +11,7 @@ import { reportHtml } from './newsParts';
 import { goalText } from '../../game/seasonGoals';
 import { esc } from '../hud';
 import { badgeSvg } from '../kitPreview';
+import { listenButton } from '../readAloud';
 import { topBar, wire, ordinal, stickerBanner, growthList } from './shared';
 import type { Router, Screen, StartOptions } from '../screens';
 
@@ -155,7 +156,8 @@ export function renderResults(root: HTMLElement, router: Router, r: MatchResult,
   root.innerHTML = `
     <div class="screen results">
       ${topBar(r.mode === 'training' ? 'Training over' : r.mode === 'shootout' ? 'Shoot-out over' : 'Full Time', tournament ? 'cup' : league ? 'league' : 'none')}
-      <div class="card results-card">
+      <div class="card results-card" data-read>
+        ${listenButton('results')}
         <h2>${esc(headline)}</h2>
         ${r.mode === 'training' ? `
           <div class="training-score"><span class="score-big">${r.trainingPoints}</span><span class="muted">points</span></div>

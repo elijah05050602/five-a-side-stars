@@ -36,6 +36,7 @@ npm run typecheck && npm run lint && npm test && npm run build && npm run e2e
   the in-match overlay is in `src/ui/hud.ts`.
 - `src/ui/dialog.ts`: the game's own pop-up boxes (`askConfirm`, `showNotice`, `openPop`). Use them instead of
   `confirm()` and `alert()`, which lint rejects.
+- `src/ui/readAloud.ts`: the 👂 Listen buttons. A card with a lot of words gets `data-read` and a `listenButton('what it is')`; `data-say="..."` on a part of it says something else (empty skips it). Only voices with `localService` are used: online ones would send children's names to a server.
 - `src/data/`: the save (`storage.ts`), defaults, the name filter (`wordFilter.ts`), progress
   and stickers.
 - `tools/`: the player model builder, the audio tools and the service worker plugin.
