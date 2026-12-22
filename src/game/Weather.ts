@@ -169,12 +169,15 @@ export class Weather {
   }
 
   private buildCloudShadows(n: number): void {
-    const mat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: this.conditions.time === 'night' ? 0.05 : 0.11, depthWrite: false });
+    // Soft-edged puffs, so where they overlap the grass darkens gently instead of showing the outline of each one.
+    const mat = new THREE.MeshBasicMaterial({ map: softDot(), color: 0x000000, transparent: true, opacity: this.conditions.time === 'night' ? 0.08 : 0.17, depthWrite: false });
+    const geo = new THREE.PlaneGeometry(2, 2);
     for (let i = 0; i < n; i++) {
       const cloud = new THREE.Group();
       for (let k = 0; k < 4; k++) {
-        const r = 2.5 + Math.random() * 4;
-        const blob = new THREE.Mesh(new THREE.CircleGeometry(r, 14), mat);
+        const r = 4 + Math.random() * 5;
+        const blob = new THREE.Mesh(geo, mat);
+        blob.scale.set(r, r, 1);
         blob.rotation.x = -Math.PI / 2;
         blob.position.set((Math.random() - 0.5) * 7, 0.015, (Math.random() - 0.5) * 4);
         cloud.add(blob);
