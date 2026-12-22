@@ -21,7 +21,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
-    "@playwright/test": "1.56.1",
+    "@playwright/test": "1.63.0",
     "@types/three": "^0.186.0",
     "eslint": "^9.39.5",
     "globals": "^16.5.0",
