@@ -253,6 +253,12 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
         : '<span class="abtn-ico" aria-hidden="true">✨</span><span class="abtn-txt" aria-hidden="true">Trick</span>';
     });
   };
+  /** The coaching line under the scoreboard. On phones the commentary bubble shares that spot, so it moves down to make room. */
+  const setTip = (text: string) => {
+    if (tip.textContent === text) return;
+    tip.textContent = text;
+    hudEl.style.setProperty('--tip-h', text ? `${tip.offsetHeight + 6}px` : '0px');
+  };
   let commTimer = 0;
   const say = (text: string) => {
     commText.textContent = text;
@@ -490,8 +496,8 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
               : s.config.humanSide2 != null
                 ? `<p class="muted">${s.coop ? 'You are on the same team, so pass to each other!<br/>' : ''}<strong>Player 1:</strong> ${esc(controlsSentence('p1'))}.<br/><strong>Player 2:</strong> ${esc(controlsSentence('p2'))}.</p>`
                 : touch
-                  ? '<p class="muted">Drag the stick to run, hold Shoot to power up, then let go. The orange ring marks your player.</p>'
-                  : `<p class="muted">${esc(controlsSentence('solo'))}. Hold shoot to power up, then let go. A controller works too. The orange ring and arrow mark your player; the small rings show each team's colour.</p>`}
+                  ? '<p class="muted">Drag the stick to run, hold Shoot to power up, then let go. The yellow ring marks your player.</p>'
+                  : `<p class="muted">${esc(controlsSentence('solo'))}. Hold shoot to power up, then let go. A controller works too. The yellow ring and arrow mark your player; the small rings show each team's colour.</p>`}
           ${subsButtons(s)}
           ${cameraPicker()}
           ${soundSettings()}
@@ -661,7 +667,7 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
           const human = s.isHuman(so.taking);
           const humanKeeper = s.isHuman((1 - so.taking) as 0 | 1);
           const up = s.coop ? (s.controlled2 ? 'Player 2' : 'Player 1') : null; // two on one team take turns
-          tip.textContent = s.phase === 'setpiece' ? (human ? `${up ?? s.teams[so.taking].short} to take: hold shoot, aim, release!` : humanKeeper ? `${up ? `${up} is` : 'You are'} in goal: push left or right to dive!` : `${s.teams[so.taking].short} to take…`) : '';
+          setTip(s.phase === 'setpiece' ? (human ? `${up ?? s.teams[so.taking].short} to take: hold shoot, aim, release!` : humanKeeper ? `${up ? `${up} is` : 'You are'} in goal: push left or right to dive!` : `${s.teams[so.taking].short} to take…`) : '');
         }
       }
       if (s.controlled) {
@@ -764,13 +770,13 @@ export function renderHud(root: HTMLElement, sim: MatchSim, cb: { onPause(): voi
           : mine.kind === 'goalkick' ? `Goal kick: hold ${keys.shoot} to boot it, or ${keys.pass} to a team-mate`
           : mine.kind === 'freekick' ? `Free kick: aim, then hold ${keys.shoot} to shoot or ${keys.pass} to pass`
           : `Penalty: aim, hold ${keys.shoot} and let go!`;
-        if (tip.textContent !== text) tip.textContent = text;
+        setTip(text);
       }
       if (s.drill) {
         // Say what to do at the start, then keep out of the way of the messages.
         if (events.some((ev) => ev.type === 'drill')) drillMoved = true;
         const text = s.clock < 8 && !drillMoved ? DRILLS[s.drill.id].tip(touch ? 'tap Pass' : `press ${tipKeys('solo').pass}`) : '';
-        if (tip.textContent !== text) tip.textContent = text;
+        setTip(text);
       }
       if (s.phase !== lastPhase) {
         lastPhase = s.phase;

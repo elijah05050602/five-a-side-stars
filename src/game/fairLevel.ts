@@ -47,6 +47,18 @@ export function levelOffer(o: StartOptions, r: Pick<MatchResult, 'score' | 'mode
   return { to: 'fair', level: clamp(base + (by > 0 ? 0.25 : -0.25)), tooEasy: by > 0 };
 }
 
+/** Behind by this many when they give up: it counts towards the Just Right level like a loss. */
+const GIVEN_UP = 2;
+
+/**
+ * The Just Right level after a match that was left part-way, or undefined when that says nothing about it.
+ * Without this, a child who stops playing whenever it goes badly would never get an easier team.
+ */
+export function levelAfterLeaving(o: StartOptions, score: readonly [number, number]): number | undefined {
+  if (!o.fair || (o.mode ?? 'match') !== 'match' || o.twoPlayer || score[1] - score[0] < GIVEN_UP) return undefined;
+  return nextFairLevel(o.cpuLevel ?? FAIR_START, score);
+}
+
 export interface NextMatch {
   /** The options for playing the same match again, at the level that now fits. */
   again: StartOptions;

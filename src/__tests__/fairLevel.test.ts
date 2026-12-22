@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FAIR_START, fairOptions, levelOffer, nextFairLevel, nextMatch } from '../game/fairLevel';
+import { FAIR_START, fairOptions, levelAfterLeaving, levelOffer, nextFairLevel, nextMatch } from '../game/fairLevel';
 import type { MatchResult } from '../game/MatchScene';
 import type { StartOptions } from '../ui/screens';
 import { team } from './helpers';
@@ -43,6 +43,21 @@ describe('Just Right', () => {
     expect(finish(result([5, 0]), options()).fairLevel).toBeUndefined();
     expect(finish(result([5, 0], { twoPlayer: true }), options({ ...fair, twoPlayer: true })).fairLevel).toBeUndefined();
     expect(finish(result([5, 4], { mode: 'shootout' }), options({ ...fair, mode: 'shootout' })).fairLevel).toBeUndefined();
+  });
+});
+
+describe('leaving a match part-way', () => {
+  it('counts as a loss when they were well behind, and not otherwise', () => {
+    const o = options(fairOptions(0.5));
+    expect(levelAfterLeaving(o, [0, 4])).toBe(nextFairLevel(0.5, [0, 4]));
+    expect(levelAfterLeaving(o, [0, 1])).toBeUndefined();
+    expect(levelAfterLeaving(o, [5, 0])).toBeUndefined();
+  });
+
+  it('never moves the level for matches that do not follow it', () => {
+    expect(levelAfterLeaving(options(), [0, 4])).toBeUndefined();
+    expect(levelAfterLeaving(options({ ...fairOptions(0.5), twoPlayer: true }), [0, 4])).toBeUndefined();
+    expect(levelAfterLeaving(options({ ...fairOptions(0.5), mode: 'shootout' }), [0, 4])).toBeUndefined();
   });
 });
 

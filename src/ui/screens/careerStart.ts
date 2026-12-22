@@ -35,7 +35,7 @@ export function renderCareerStart(root: HTMLElement, router: Router, homeId?: st
   let teamChoice: TeamChoice = homeId && mine.some((t) => t.id === homeId) ? 'mine' : 'random';
   let random = generateOpponent('U5', club.kit);
   let mineId = (homeId && mine.find((t) => t.id === homeId)?.id) || mine[0]?.id || '';
-  let help = settings.beginnerHelp;
+  let help = settings.seasonHelp;
   let halfSeconds = settings.halfLengthSeconds;
   let twist: Twist | null = null;
   // After a finished career, the next generation can start at the same club.
@@ -194,7 +194,7 @@ export function renderCareerStart(root: HTMLElement, router: Router, homeId?: st
       const chosen = star();
       if (!chosen || !nameReady(chosen)) return;
       if (getCareer() && !(await askConfirm({ tone: 'warn', title: 'Start a new career?', body: 'Your current career goes into the Hall of Fame, with its Star, trophies and scrapbook.\n\nThe team stays in My Teams.', yes: 'Start new career', no: 'Keep my career' }))) return;
-      updateSettings({ beginnerHelp: help, halfLengthSeconds: halfSeconds });
+      updateSettings({ seasonHelp: help, halfLengthSeconds: halfSeconds });
       const legacy = legacyOn && finished && oldTeam ? legacyAfter(finished, oldTeam, relation) : null;
       if (getCareer() && retireCareer()) recordCareer({ hall: getHall().length });
       const { career, team: you } = createCareer(team(), halfSeconds, { ...chosen, name: chosen.name.trim() }, legacy ? null : twist, legacy);

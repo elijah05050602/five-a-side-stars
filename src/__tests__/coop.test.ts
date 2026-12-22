@@ -133,6 +133,45 @@ describe('two players on one team', () => {
     expect(sim.superPending?.p).toBe(mine[3]);
   });
 
+  /** Player 1 runs the ball at goal and shoots; player 2 does whatever `two` says. Returns how long player 2 stood on the ball, and the sim. */
+  const season = (two: (i: number) => InputState) => {
+    let stuck = 0, ours = 0;
+    for (const seed of [1, 2, 3]) {
+      seedRandom(seed);
+      const sim = pair({ halfSeconds: 60 });
+      for (let i = 0; i < 60 * 300 && sim.phase !== 'fulltime'; i++) {
+        const me = sim.controlled!, b = sim.ball;
+        const to = b.owner === me ? { x: sim.length / 2 - me.pos.x, z: -me.pos.z } : { x: b.pos.x - me.pos.x, z: b.pos.z - me.pos.z };
+        const l = Math.hypot(to.x, to.z) || 1;
+        sim.step(STEP, press({ moveX: to.x / l, moveZ: to.z / l, pass: i % 90 === 0, shootHeld: b.owner === me && i % 120 < 30 }), two(i));
+        sim.events.length = 0;
+        if (sim.phase !== 'play' || sim.ball.owner?.side !== 0 || sim.ball.owner.isKeeper) continue;
+        ours++;
+        if (sim.ball.owner === sim.controlled2) stuck++;
+      }
+    }
+    return stuck / ours;
+  };
+
+  it('with nobody on the second controls, the one who is there gets the ball and the other never freezes on it', () => {
+    expect(season(() => IDLE_INPUT)).toBeLessThan(0.1);
+    // Somebody who is there keeps their own player.
+    expect(season((i) => press({ moveX: Math.sin(i / 40), moveZ: Math.cos(i / 40) }))).toBeGreaterThan(0.15);
+  });
+
+  it('hands the player back the moment somebody picks the second controls up', () => {
+    const sim = pair();
+    const mine = openPlay(sim, [[-6, -4], [-6, 4], [0, -3], [0, 3]]);
+    giveBall(sim, mine[2]);
+    sim.controlledBy[0] = mine[2];
+    sim.partner = mine[3];
+    for (let i = 0; i < 60 * 5; i++) { giveBall(sim, mine[2]); sim.step(STEP, press({ moveZ: 0.2 }), IDLE_INPUT); }
+    const two = sim.controlled2!, z = two.pos.z;
+    for (let i = 0; i < 20; i++) { giveBall(sim, mine[2]); sim.step(STEP, press({ moveZ: 0.2 }), press({ moveZ: -1 })); }
+    expect(sim.controlled2).toBe(two);
+    expect(two.pos.z).toBeLessThan(z);
+  });
+
   it('in a shoot-out they take turns to shoot, and the other goes in goal for the reply', () => {
     const sim = pair({ mode: 'shootout' });
     const order: string[] = [];

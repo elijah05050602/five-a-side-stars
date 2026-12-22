@@ -1,7 +1,7 @@
 import './style.css';
 import { MatchScene } from './game/MatchScene';
 import { recordResult } from './data/progress';
-import { getSettings, getTeams, loadSave, requestPersistentStorage, setSavedMatch, updateSettings } from './data/storage';
+import { getSettings, getTeams, loadSave, onStarter, requestPersistentStorage, setSavedMatch, updateSettings } from './data/storage';
 import { generateOpponent } from './data/defaults';
 import { applyMotionSetting, watchMotionSetting } from './ui/motion';
 import { music, trackFor } from './game/music';
@@ -9,6 +9,7 @@ import { unlockAudio } from './game/audio';
 import { preloadCommentary } from './game/voice';
 import { loadPlayerAsset } from './game/playerAsset';
 import { keepMatch, savedMatch, savedTitle, scoreLine, type Resume } from './game/savedMatch';
+import { fairOptions, levelAfterLeaving } from './game/fairLevel';
 import { gameRenderer, showDrawError } from './game/renderer';
 import { canLeaveScreen, finishMatch, goBack, leaveScreen, playAhead, renderScreen, trophyFor, type Router, type Screen, type StartOptions } from './ui/screens';
 import { armBack, initBackButton } from './ui/backButton';
@@ -71,6 +72,13 @@ function occasionFor(o: StartOptions, mode: string): Occasion {
   return mode === 'training' ? 'training' : 'friendly';
 }
 
+/** A match was left part-way: a Just Right match they were losing makes the next one gentler. */
+function gaveUp(o: StartOptions, score: readonly [number, number]): number | undefined {
+  const fairLevel = levelAfterLeaving(o, score);
+  if (fairLevel !== undefined) updateSettings({ fairLevel });
+  return fairLevel;
+}
+
 /** A new match is about to replace one that was cut short: ask which to play. */
 async function carryOnFirst(old: Resume, o: StartOptions): Promise<void> {
   const answer = await openPop<'carry-on' | 'new' | null>({
@@ -80,7 +88,11 @@ async function carryOnFirst(old: Resume, o: StartOptions): Promise<void> {
     focus: 0, cancel: null,
   });
   if (answer === 'carry-on') router.resumeMatch();
-  else if (answer === 'new') { setSavedMatch(null); router.startMatch(o); }
+  else if (answer === 'new') {
+    setSavedMatch(null);
+    const level = gaveUp(old.options, old.sim.score);
+    router.startMatch(o.fair && level !== undefined ? { ...o, ...fairOptions(level) } : o);
+  }
 }
 
 const router: Router = {
@@ -110,7 +122,7 @@ const router: Router = {
     const kept = mode === 'match' || mode === 'shootout';
     // The rest of the league round (or the other cup semi) is played in the background meanwhile.
     const ahead = playAhead(o);
-    match = new MatchScene(renderer, ui, { home: o.home, away: o.away, difficulty: o.difficulty, halfSeconds: o.halfSeconds, humanSide: 0, humanSide2: mode === 'training' ? null : o.coop ? 0 : o.twoPlayer ? 1 : null, mode, drill: o.drill, cpuLevel: o.cpuLevel, assist: getSettings().beginnerHelp, supers: mode === 'match' && getSettings().supers !== 'off' },
+    match = new MatchScene(renderer, ui, { home: o.home, away: o.away, difficulty: o.difficulty, halfSeconds: o.halfSeconds, humanSide: 0, humanSide2: mode === 'training' ? null : o.coop ? 0 : o.twoPlayer ? 1 : null, mode, drill: o.drill, cpuLevel: o.cpuLevel, assist: onStarter(o), supers: mode === 'match' && getSettings().supers !== 'off' },
       (result) => {
         match = null;
         // Usually ready long before the whistle; otherwise this shows for the moment it takes.
@@ -122,7 +134,7 @@ const router: Router = {
           router.go(finishMatch(result, o, recordResult(result), a));
         });
       },
-      () => { match = null; if (kept) setSavedMatch(null); router.go(o.tournament ? { name: 'tournament', state: o.tournament } : o.league ? { name: 'league' } : o.career ? { name: 'career' } : { name: 'menu' }); },
+      () => { if (match) gaveUp(o, match.sim.score); match = null; if (kept) setSavedMatch(null); router.go(o.tournament ? { name: 'tournament', state: o.tournament } : o.league ? { name: 'league' } : o.career ? { name: 'career' } : { name: 'menu' }); },
       {
         weather: o.weather, starId: o.starId, occasion: occasionFor(o, mode),
         resume: resume && { sim: resume.sim, conditions: resume.conditions },

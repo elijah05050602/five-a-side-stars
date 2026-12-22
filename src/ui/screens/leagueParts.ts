@@ -47,7 +47,7 @@ const canShare = (): boolean => window.matchMedia('(pointer: fine)').matches;
 const seasonCoop = (): boolean => canShare() && getSettings().seasonCoop;
 
 /** One player, or two together on your team. The choice stays for the rest of the season, and can be changed before any match. */
-export function playersPicker(): string {
+function playersPicker(): string {
   if (!canShare()) return '';
   const on = seasonCoop();
   return `<div class="players-pick">
@@ -56,7 +56,33 @@ export function playersPicker(): string {
             </div>`;
 }
 
-export function wirePlayersPicker(root: HTMLElement): void {
+/** The season's own level: Starter for the youngest, or the tier's strength. It can be changed before any match, and nothing else changes it. */
+function levelPicker(): string {
+  const on = getSettings().seasonHelp;
+  return `<div class="players-pick">
+              <div class="pills" role="group" aria-label="Computer difficulty"><button class="pill ${on ? 'is-active' : ''}" data-season-help="1" ${pressed(on)}>🐣 Starter</button><button class="pill ${on ? '' : 'is-active'}" data-season-help="0" ${pressed(!on)}>Normal</button></div>
+              <p class="muted small" data-season-help-note ${on ? '' : 'hidden'}>A slower computer team, and help aiming shots.</p>
+            </div>`;
+}
+
+/** What can be changed before a league or career match: the level, and how many are playing. */
+export const seasonPickers = (): string => levelPicker() + playersPicker();
+
+export function wireSeasonPickers(root: HTMLElement): void {
+  wirePlayersPicker(root);
+  root.querySelectorAll<HTMLElement>('[data-season-help]').forEach((b) => b.addEventListener('click', () => {
+    updateSettings({ seasonHelp: b.dataset.seasonHelp === '1' });
+    const on = getSettings().seasonHelp;
+    root.querySelectorAll<HTMLElement>('[data-season-help]').forEach((x) => {
+      const mine = (x.dataset.seasonHelp === '1') === on;
+      x.classList.toggle('is-active', mine);
+      x.setAttribute('aria-pressed', String(mine));
+    });
+    root.querySelectorAll<HTMLElement>('[data-season-help-note]').forEach((p) => { p.hidden = !on; });
+  }));
+}
+
+function wirePlayersPicker(root: HTMLElement): void {
   const show = () => {
     const on = seasonCoop();
     root.querySelectorAll<HTMLElement>('[data-season-players]').forEach((b) => {
@@ -80,7 +106,7 @@ export function nextMatchHtml(next: NextMatch, label: string, playId: string, fl
             <div class="fx-team ${next.youAreHome ? 'is-you' : ''}">${badgeSvg(next.home.badge, 40)}<span class="fx-name">${esc(next.home.name)}</span></div>
             <div class="vs-mid">VS</div>
             <div class="fx-team ${!next.youAreHome ? 'is-you' : ''}">${badgeSvg(next.away.badge, 40)}<span class="fx-name">${esc(next.away.name)}</span></div>
-            ${playersPicker()}
+            ${seasonPickers()}
             <button class="btn btn-primary btn-big" id="${playId}">⚽ Play next match</button>`;
 }
 

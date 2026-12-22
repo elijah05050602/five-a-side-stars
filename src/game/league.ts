@@ -7,18 +7,21 @@ import { seasonAwards, type SeasonAward } from './seasonAwards';
 export interface LeagueTier {
   tier: 1 | 2 | 3 | 4 | 5;
   name: string;
-  /** Computer strength passed to the simulation (0 = a touch below Easy, 1 = a touch above Hard). */
+  /** Computer strength passed to the simulation (0 is Easy, 0.5 is Normal and 1 is Hard). */
   level: number;
   blurb: string;
 }
 
-/** Tier 5 is where everyone starts; Tier 1 is the top. */
+/**
+ * Tier 5 is where everyone starts; Tier 1 is the top. The top stops short of Hard: near Hard the computer teams
+ * wait for good chances every time (`wits` in sim.ts), and leagues have no Just Right to soften it.
+ */
 export const TIERS: LeagueTier[] = [
   { tier: 5, name: 'Acorn League', level: -0.1, blurb: 'Where every star starts. Friendly teams and plenty of space.' },
   { tier: 4, name: 'Puddle League', level: 0.2, blurb: 'A bit quicker, a bit braver. Watch out for the tackles.' },
   { tier: 3, name: 'Thunder League', level: 0.45, blurb: 'Proper teams now. They pass, they press, they shoot.' },
   { tier: 2, name: 'Lightning League', level: 0.7, blurb: 'Fast, sharp and clever. Only the best climb out of here.' },
-  { tier: 1, name: 'Star Premier League', level: 1.05, blurb: 'The very top. Win this and you are a legend.' },
+  { tier: 1, name: 'Star Premier League', level: 0.82, blurb: 'The very top. Win this and you are a legend.' },
 ];
 
 export const tierInfo = (tier: number): LeagueTier => TIERS.find((t) => t.tier === tier) ?? TIERS[0];

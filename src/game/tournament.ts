@@ -20,6 +20,8 @@ export interface TournamentState {
   twoPlayer: boolean;
   /** Two players together on your team, against the computer (missing in older saves: no). */
   coop?: boolean;
+  /** Played on Starter, whatever is picked for other matches meanwhile. */
+  help?: boolean;
   semis: [Fixture, Fixture];
   final: Fixture | null;
   stage: 'semi' | 'final' | 'done';
@@ -31,7 +33,7 @@ export interface TournamentState {
 const fixture = (home: Team, away: Team): Fixture => ({ home, away, score: null, pens: null, winnerId: null });
 
 /** Four teams: yours plus three computer teams of the same age group. */
-export function createTournament(human: Team, difficulty: Difficulty, halfSeconds: number, twoPlayer = false, second?: Team, coop = false): TournamentState {
+export function createTournament(human: Team, difficulty: Difficulty, halfSeconds: number, twoPlayer = false, second?: Team, coop = false, help = false): TournamentState {
   const used = [human.kit, ...(second ? [second.kit] : [])];
   const cpus: Team[] = [];
   while (cpus.length < (second ? 2 : 3)) {
@@ -45,6 +47,7 @@ export function createTournament(human: Team, difficulty: Difficulty, halfSecond
     halfSeconds,
     twoPlayer,
     coop,
+    help,
     semis: [fixture(human, others[0]), fixture(others[1], others[2])],
     final: null,
     stage: 'semi',

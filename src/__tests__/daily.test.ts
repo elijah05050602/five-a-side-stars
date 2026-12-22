@@ -4,7 +4,7 @@ import { STICKERS, getProgress, recordDaily, unlockedIcons } from '../data/progr
 import { getTeams, reloadSave, resetAll } from '../data/storage';
 import { freshMatchStats, type GoalEvent, type PlayerMatchStats } from '../game/sim';
 import type { MatchResult } from '../game/MatchScene';
-import { team } from './helpers';
+import { cpuMatch, team } from './helpers';
 
 const KEY = 'five-a-side-stars:v1';
 const home = team('h', 'Home');
@@ -116,5 +116,15 @@ describe('the daily challenge', () => {
     for (const bad of ['x', [], { day: '2027-01-01', id: 'nope' }, { day: 5, id: 'daily-win' }]) expect(load(bad)).toBeNull();
     // Never "done" without its sticker having been given.
     expect(load({ day: '2027-01-01', id: 'daily-goals', progress: 99, done: false })).toMatchObject({ progress: 2, done: false });
+  });
+});
+
+describe('goals either side of half time', () => {
+  it('a goal while the half-time whistle waits still counts as the first half', () => {
+    const sim = cpuMatch({ halfSeconds: 20 });
+    sim.clock = 20.4;
+    expect(sim.minute).toBe(19);
+    sim.half = 2;
+    expect(sim.minute).toBe(20);
   });
 });

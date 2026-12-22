@@ -41,7 +41,8 @@ export function renderSetup(root: HTMLElement, router: Router, homeId?: string, 
   /** Two players together on your team. */
   let coop = false;
   let weather: WeatherChoice = 'random';
-  let help = settings.beginnerHelp;
+  // The league keeps its own Starter choice; everything else set up here shares one.
+  let help = mode === 'league' ? settings.seasonHelp : settings.beginnerHelp;
   // Just Right follows how you get on in quick matches, so the other modes keep to the set levels.
   let fair = settings.fair;
   const fairFits = () => mode === 'match' && !twoPlayer;
@@ -150,12 +151,12 @@ export function renderSetup(root: HTMLElement, router: Router, homeId?: string, 
     root.querySelectorAll<HTMLElement>('[data-len]').forEach((b) => b.addEventListener('click', () => { halfSeconds = Number(b.dataset.len); render(); }));
     root.querySelectorAll<HTMLElement>('[data-weather]').forEach((b) => b.addEventListener('click', () => { weather = b.dataset.weather as WeatherChoice; render(); }));
     root.querySelector('#s-go')!.addEventListener('click', async () => {
-      updateSettings({ beginnerHelp: help, fair });
+      updateSettings(mode === 'league' ? { seasonHelp: help } : { beginnerHelp: help, fair });
       if (mode !== 'training') updateSettings({ difficulty, halfLengthSeconds: halfSeconds });
       const awayTeam = opponentId === 'cpu' ? cpu : getTeam(opponentId) ?? cpu;
       if (mode === 'tournament') {
         if (cupInProgress() && !(await askConfirm({ tone: 'warn', title: 'Start a new cup?', body: 'The cup you are playing now will end.', yes: 'Start new cup', no: 'Keep my cup' }))) return;
-        const state = createTournament(home, difficulty, halfSeconds, twoPlayer, twoPlayer ? awayTeam : undefined, coop);
+        const state = createTournament(home, difficulty, halfSeconds, twoPlayer, twoPlayer ? awayTeam : undefined, coop, help);
         setTournament(state);
         router.go({ name: 'tournament', state });
         return;
