@@ -394,7 +394,7 @@ export class Commentator {
   private quietLine(sim: MatchSim): string {
     const rng = this.rng;
     const roll = rng();
-    if (!this.saidTwoPlayer && sim.config.humanSide2 != null && roll < 0.5) { this.saidTwoPlayer = true; return this.say('twoPlayer', {}); }
+    if (!this.saidTwoPlayer && sim.config.humanSide2 != null && !sim.coop && roll < 0.5) { this.saidTwoPlayer = true; return this.say('twoPlayer', {}); }
     if (roll < 0.22) {
       if (this.conditions.weather === 'rain') return this.say('quietRain', {});
       if (this.conditions.weather === 'snow') return this.say('quietSnow', {});

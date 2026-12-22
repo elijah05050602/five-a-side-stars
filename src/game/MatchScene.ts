@@ -795,7 +795,8 @@ export class MatchScene {
     this.ball.update(b.pos.x, b.y, b.pos.z, b.radius, b.vel.x, b.vel.z, this.cut ? 0 : animDt);
 
     // Camera follows a blend of the ball and the controlled player, clamped to the pitch.
-    const c1 = this.sim.controlled, c2 = this.sim.controlled2;
+    // (In a shoot-out with two on one team only one of them is up at a time, and it may be player 2.)
+    const c1 = this.sim.controlled ?? this.sim.controlled2, c2 = this.sim.controlled ? this.sim.controlled2 : null;
     // The celebration: watch the scorer and the team-mates piling on.
     const hero = this.sim.phase === 'goal' && this.sim.phaseTimer > 0.5 ? this.sim.celebrator : null;
     const focus = hero ? new THREE.Vector3(hero.pos.x, 0, hero.pos.z) : c1 && this.sim.phase !== 'goal'
@@ -1017,10 +1018,10 @@ export class MatchScene {
     try { this.hud.ceremony(null); this.hud.holdFullTime(false); } catch { /* the HUD is already gone */ }
   }
 
-  /** A fanfare when the player wins (or in two-player and training), a warm "well played" otherwise. */
+  /** A fanfare when the player wins (or when two play each other, and in training), a warm "well played" otherwise. */
   private fullTimeJingle(): 'win' | 'draw' {
     const me = this.sim.config.humanSide;
-    if (me === null || this.sim.config.humanSide2 != null || this.sim.mode === 'training') return 'win';
+    if (me === null || (this.sim.config.humanSide2 != null && !this.sim.coop) || this.sim.mode === 'training') return 'win';
     return this.sim.score[me] > this.sim.score[1 - me] ? 'win' : 'draw';
   }
 

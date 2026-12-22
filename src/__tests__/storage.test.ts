@@ -335,6 +335,19 @@ describe('the cup and the motion setting live in the save', () => {
     expect(cupInProgress()).toBe(false);
   });
 
+  it('remembers a cup two players are in together, and an older cup without the choice still loads', () => {
+    resetAll();
+    setTournament(createTournament(getTeams()[0], 'normal', 60, false, undefined, true));
+    reloadSave();
+    expect(getTournament()?.coop).toBe(true);
+    const old = createTournament(getTeams()[0], 'normal', 60);
+    delete old.coop;
+    setTournament(old);
+    reloadSave();
+    expect(getTournament()?.semis[0].home.id).toBe(getTeams()[0].id);
+    expect(getTournament()?.coop).toBe(false);
+  });
+
   it('deleting the cup team ends the cup', () => {
     resetAll();
     saveTeam(team('mine', 'Cup Kids', 'U8'));

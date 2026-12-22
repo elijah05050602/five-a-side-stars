@@ -61,7 +61,7 @@ export function renderTournament(root: HTMLElement, router: Router, s: Tournamen
   root.querySelector('#c-play')?.addEventListener('click', () => {
     const f = currentFixture(s)!;
     const [h, a] = resolveKits(f.home, f.away);
-    router.startMatch({ home: h, away: a, difficulty: s.difficulty, halfSeconds: s.halfSeconds, twoPlayer: s.twoPlayer && getTeam(f.away.id) !== undefined, mode: 'match', tournament: s });
+    router.startMatch({ home: h, away: a, difficulty: s.difficulty, halfSeconds: s.halfSeconds, twoPlayer: s.twoPlayer && getTeam(f.away.id) !== undefined, coop: s.coop, mode: 'match', tournament: s });
   });
   root.querySelector('#c-new')?.addEventListener('click', () => router.go({ name: 'setup', homeId: s.humanTeamId, mode: 'tournament' }));
   root.querySelector('#c-menu')?.addEventListener('click', () => router.go({ name: 'menu' }));

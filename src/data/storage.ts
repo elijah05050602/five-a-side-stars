@@ -565,6 +565,8 @@ function isTournament(v: unknown): v is TournamentState {
     f.home = migrateTeam(f.home);
     f.away = migrateTeam(f.away);
   }
+  v.coop = v.coop === true; // added later than the cup, and never on in a cup where each player has a team
+  if (v.twoPlayer) v.coop = false;
   return true;
 }
 
