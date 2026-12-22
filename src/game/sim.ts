@@ -362,20 +362,28 @@ export const TIRED_SLOWDOWN = 0.08;
 const CPU_SUB_ENERGY = 0.5;
 const CPU_SUBS_PER_HALF = 2;
 
+/**
+ * How the computer plays at each level. `wits` is how well it picks its chances (see cleverPlan): 0 on Easy and Normal,
+ * which shoot as soon as they are in range, up to 1 on Hard, which works the ball into a better position first.
+ * In between, it is how often a player stops to pick a chance.
+ */
 const DIFF = {
-  easy: { speed: 0.85, think: 0.55, accuracy: 0.6, tackle: 0.6, humanTackle: 1.3, shootRange: 0.34 },
-  normal: { speed: 1.0, think: 0.35, accuracy: 0.8, tackle: 0.9, humanTackle: 0.85, shootRange: 0.43 },
-  hard: { speed: 1.08, think: 0.2, accuracy: 1.0, tackle: 1.2, humanTackle: 0.6, shootRange: 0.5 },
+  easy: { speed: 0.85, think: 0.55, accuracy: 0.6, tackle: 0.6, humanTackle: 1.3, shootRange: 0.34, wits: 0 },
+  normal: { speed: 1.0, think: 0.35, accuracy: 0.8, tackle: 0.9, humanTackle: 0.85, shootRange: 0.43, wits: 0 },
+  hard: { speed: 1.08, think: 0.2, accuracy: 1.0, tackle: 1.2, humanTackle: 0.6, shootRange: 0.5, wits: 1 },
 } as const;
 
-type DiffSettings = { speed: number; think: number; accuracy: number; tackle: number; humanTackle: number; shootRange: number };
+/** How good a chance (see chanceFrom) a clever computer player waits for before shooting. */
+const GOOD_CHANCE = 0.5;
+
+type DiffSettings = { speed: number; think: number; accuracy: number; tackle: number; humanTackle: number; shootRange: number; wits: number };
 
 /** Blend the Easy/Normal/Hard presets into a continuous strength scale. */
 function diffForLevel(level: number): DiffSettings {
   const t = Math.max(-0.15, Math.min(1.15, level));
   const [a, b, u] = t < 0.5 ? [DIFF.easy, DIFF.normal, t * 2] : [DIFF.normal, DIFF.hard, (t - 0.5) * 2];
   const mix = (k: keyof DiffSettings) => a[k] + (b[k] - a[k]) * u;
-  return { speed: mix('speed'), think: mix('think'), accuracy: mix('accuracy'), tackle: mix('tackle'), humanTackle: mix('humanTackle'), shootRange: mix('shootRange') };
+  return { speed: mix('speed'), think: mix('think'), accuracy: mix('accuracy'), tackle: mix('tackle'), humanTackle: mix('humanTackle'), shootRange: mix('shootRange'), wits: clamp(mix('wits'), 0, 1) };
 }
 
 /**
@@ -482,7 +490,7 @@ export class MatchSim {
     // Beginner help (Starter) starts from an Easy computer team, whatever was picked before, and then it runs and
     // thinks slower, tackles and saves softer, and shoots worse from closer in. League play keeps its tier's strength.
     const base = config.cpuLevel !== undefined ? diffForLevel(config.cpuLevel) : DIFF[config.assist ? 'easy' : config.difficulty];
-    this.diff = config.assist ? { speed: base.speed * 0.85, think: base.think + 0.3, accuracy: base.accuracy * 0.7, tackle: base.tackle * 0.6, humanTackle: base.humanTackle * 1.3, shootRange: base.shootRange * 0.85 } : base;
+    this.diff = config.assist ? { speed: base.speed * 0.85, think: base.think + 0.3, accuracy: base.accuracy * 0.7, tackle: base.tackle * 0.6, humanTackle: base.humanTackle * 1.3, shootRange: base.shootRange * 0.85, wits: 0 } : base;
     ([0, 1] as Side[]).forEach((side) => {
       const team = this.teams[side];
       const five = startingFive(team);
@@ -1508,11 +1516,21 @@ export class MatchSim {
         const pressure = Math.min(pressureNow, pressureSoon);
         const range = this.length * (isCpuTeam ? diff.shootRange : 0.38);
         const angleClear = Math.abs(p.pos.z) < this.width * 0.35;
-        if (dGoal < range && angleClear && (pressure < 1.6 || dGoal < range * 0.6 || p.holdTime > 1.5)) {
+        const tight = pressure < 1.3 * this.stats.scale + 0.7;
+        if (isCpuTeam && diff.wits > 0 && Math.random() < diff.wits) {
+          const plan = this.cleverPlan(p, opps, tight);
+          if (plan.kind === 'shoot') { this.shoot(p, null, rand(0.85, 1.1)); return; }
+          if (plan.kind === 'pass') { this.pass(p, v(plan.to.pos.x - p.pos.x, plan.to.pos.z - p.pos.z), 1, true, plan.to); return; }
+          if (angleClear || !tight) {
+            p.aiTarget = plan.to;
+            this.moveTowards(p, p.aiTarget, (p.trickBoost > 0 ? 1 : 0.88) * this.trickPace(p));
+            return;
+          }
+          // Cornered out wide: cross it, try a skill move or lay it off, like everyone else.
+        } else if (dGoal < range && angleClear && (pressure < 1.6 || dGoal < range * 0.6 || p.holdTime > 1.5)) {
           this.shoot(p, null, rand(0.85, 1.1));
           return;
         }
-        const tight = pressure < 1.3 * this.stats.scale + 0.7;
         // Out wide near the box: lob a cross in to a team-mate making a run.
         if (!angleClear && dGoal < this.length * 0.45 && Math.random() < (tight ? 0.6 : 0.3)) {
           const spot = v(goal.x - Math.sign(goal.x) * (this.width * 0.26 + 0.6), 0);
@@ -1634,6 +1652,69 @@ export class MatchSim {
     }
     const chaser = oppHasBall && this.nearestOutfield(this.teamOf(p.side), b.pos) === p;
     this.moveTowards(p, p.aiTarget, chaser || (p.runTime > 0 && teamHasBall) ? 1.12 : 1);
+  }
+
+  /** How many opponents (keeper aside) stand within `gap` metres of the straight line between two spots. */
+  private inTheWay(from: V2, to: V2, opps: SimPlayer[], gap: number): number {
+    const run = v(to.x - from.x, to.z - from.z), d = len(run), n = norm(run);
+    return opps.filter((o) => {
+      const rx = o.pos.x - from.x, rz = o.pos.z - from.z, along = rx * n.x + rz * n.z;
+      return !o.isKeeper && along > 0 && along < d && Math.abs(rx * n.z - rz * n.x) < gap;
+    }).length;
+  }
+
+  /** How good a chance a shot from here would be, 0 to 1: close in, in front of goal and with nobody in the way. */
+  private chanceFrom(pos: V2, side: Side): number {
+    const goal = v(this.goalX(side), 0);
+    const d = dist(pos, goal);
+    const near = clamp(1.15 - d / (this.length * 0.42), 0, 1);
+    const front = Math.abs(goal.x - pos.x) / Math.max(d, 1e-6); // 1 straight in front, 0 on the goal line
+    const blocked = this.inTheWay(pos, goal, this.teamOf((1 - side) as Side), 0.6 * this.stats.scale + 0.1);
+    return near * front * 0.55 ** blocked;
+  }
+
+  /** How useful it is to have the ball here, 0 to 1: up the pitch is good, a clear sight of goal is best. */
+  private worthOf(pos: V2, side: Side): number {
+    const up = clamp(0.5 + (pos.x * (side === 0 ? 1 : -1)) / this.length, 0, 1);
+    return 0.35 * up + 0.65 * this.chanceFrom(pos, side);
+  }
+
+  /**
+   * What a clever computer player does with the ball: shoot if the chance is good enough, or else whichever is worth
+   * most of a pass to a team-mate or a dribble into space. Someone closed down, or who has carried the ball a while,
+   * settles for a poorer chance. Their eye for space is not perfect, so a defender can still catch them out.
+   */
+  private cleverPlan(p: SimPlayer, opps: SimPlayer[], tight: boolean): { kind: 'shoot' } | { kind: 'pass'; to: SimPlayer } | { kind: 'dribble'; to: V2 } {
+    const field = opps.filter((o) => !o.isKeeper);
+    const soon = field.map((o) => v(o.pos.x + o.vel.x * 0.3, o.pos.z + o.vel.z * 0.3));
+    const space = (c: V2): number => soon.reduce((m, o) => Math.min(m, dist(o, c)), 6);
+    const s = Math.max(0.8, this.stats.scale);
+    // On the ball: nine ways to carry it, each worth where it gets to, less the risk of losing it there.
+    let to = p.aiTarget, best = -Infinity;
+    const face = Math.atan2(-p.pos.z, this.goalX(p.side) - p.pos.x);
+    for (let i = -4; i <= 4; i++) {
+      const a = face + (i * Math.PI) / 6;
+      const c = this.inPlay(v(p.pos.x + Math.cos(a) * 2.5 * s, p.pos.z + Math.sin(a) * 2.5 * s), 1);
+      const mid = v((p.pos.x + c.x) / 2, (p.pos.z + c.z) / 2);
+      const safe = clamp(Math.min(space(c), space(mid) + 0.3) / (2.4 * s), 0.1, 1);
+      const worth = this.worthOf(c, p.side) * safe * clamp(1.15 - p.holdTime * 0.08, 0.6, 1);
+      if (worth * rand(0.6, 1) > best) { best = worth; to = v(p.pos.x + Math.cos(a) * 3, p.pos.z + Math.sin(a) * 3); }
+    }
+    to = this.inPlay(to, 1);
+    let mate: SimPlayer | null = null;
+    for (const m of this.teamOf(p.side)) {
+      const d = dist(m.pos, p.pos);
+      if (m === p || m.isKeeper || d < 2 || d > this.length * 0.55) continue;
+      const lead = v(m.pos.x + m.vel.x * 0.35, m.pos.z + m.vel.z * 0.35);
+      const cut = this.inTheWay(p.pos, lead, opps, 1.1);
+      const safe = 0.92 * 0.3 ** cut * clamp(space(lead) / (2.4 * s), 0.25, 1);
+      const worth = this.worthOf(lead, p.side) * safe * (tight ? 1.15 : 1);
+      if (worth > best) { best = worth; mate = m; }
+    }
+    const mine = this.chanceFrom(p.pos, p.side);
+    const enough = GOOD_CHANCE * (tight ? 0.75 : 1) * clamp(1.3 - p.holdTime * 0.15, 0.7, 1);
+    if (mine >= enough && mine * 1.1 + 0.1 > best) return { kind: 'shoot' };
+    return mate ? { kind: 'pass', to: mate } : { kind: 'dribble', to };
   }
 
   /**
@@ -3139,8 +3220,9 @@ export class MatchSim {
     this.events.push({ type: 'shot', side: p.side, player: p.info, header: true });
   }
 
-  pass(p: SimPlayer, aim: V2 | null, speedMul = 1, backToKeeper = true): void {
-    const mate = this.bestPassTarget(p, aim, false, backToKeeper);
+  /** Pass to the best-placed team-mate the way `aim` points, or to one already picked (`to`). */
+  pass(p: SimPlayer, aim: V2 | null, speedMul = 1, backToKeeper = true, to?: SimPlayer): void {
+    const mate = to ?? this.bestPassTarget(p, aim, false, backToKeeper);
     let dir: V2;
     let d: number;
     if (mate) {

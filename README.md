@@ -42,6 +42,7 @@ Pages workflow runs the tests again before it deploys.
 - **🌟 Star milestones**: your career Star has 24 milestones to reach, from a first goal to 100 goals (or saves for a keeper), 25 assists, 10 skill moves, a super-skill goal, top scorer in a mini season and a match in the Star Premier League. Each one is a training point; 16 earns the 🌌 Living Legend sticker and all 24 the 🪐 Greatest of All Time. Making the Gazette headline 10 times earns 📰 Front Page.
 - **League stats**: League mode's table has a Stats tab too, and tapping a team shows its squad and results.
 - **🐣 Starter**: the first difficulty, before Easy, for the youngest players. The computer team plays slower and gentler, and your shots are steered between the posts (the keeper can still save them). League and career setups offer it too, and it stays picked until another difficulty is chosen.
+- **🧠 Clever Hard teams**: on Hard and in the top leagues, computer teams work the ball into a good position or slide it to a better-placed team-mate, instead of shooting from far out. Starter, Easy and Normal play a simpler game.
 - **Penalties**: a best-of-five shoot-out, then sudden death. You take and save.
 - **Training**: just you and a keeper; score as many as you can before time runs out (rocket shots count double).
 - **Player stats**: seven star ratings per player. Outfielders have Speed, Dribbling, Passing, Shooting, Tackling, Stamina and Strength; keepers have Speed, Handling, Diving, Reflexes, Positioning, Kicking and Strength. The age group caps the stars and sets the budget to share out.
