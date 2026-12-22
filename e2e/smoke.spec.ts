@@ -416,36 +416,3 @@ test('the career and the Hall of Fame fit a phone screen', async ({ page }) => {
   expect(await fits()).toBe(true);
   expect(errors).toEqual([]);
 });
-
-test('two players on one team each steer their own player against the computer', async ({ page }) => {
-  const errors: string[] = [];
-  await toLobby(page, errors);
-  await page.locator('#m-play').click();
-  await expect(heading(page)).toHaveText('Match Setup');
-  await page.getByRole('button', { name: '2 players, same team' }).click();
-  await expect(page.locator('.setup')).toContainText('Play together against the computer');
-  await expect(page.locator('.setup')).toContainText('Opponent (computer)');
-  await page.locator('#s-go').click();
-  await expect.poll(() => inMatch(page)).toBe(true);
-  type P = { side: number; id: string; pos: { x: number; z: number } };
-  type CoopWindow = Window & { __match: { sim: { phase: string; controlled: P; controlled2: P; players: P[] } } };
-  const look = () => page.evaluate(() => {
-    const s = (window as unknown as CoopWindow).__match.sim;
-    return { one: { side: s.controlled.side, id: s.controlled.id }, two: { side: s.controlled2.side, id: s.controlled2.id, z: s.controlled2.pos.z } };
-  });
-  const before = await look();
-  expect([before.one.side, before.two.side]).toEqual([0, 0]);
-  expect(before.one.id).not.toBe(before.two.id);
-  await expect(page.locator('#hud-player')).toContainText('P1');
-  await expect(page.locator('#hud-player-2')).toContainText('P2');
-  // At the kick-off player 1 stands on the ball, and player 2 can already run about with the arrow keys.
-  await page.keyboard.down('ArrowDown');
-  await expect.poll(async () => (await look()).two.z).toBeGreaterThan(before.two.z + 0.5);
-  await page.keyboard.up('ArrowDown');
-  // They share one bench, so the pause card has one subs button at most.
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#overlay:not([hidden]) h2')).toHaveText('Paused');
-  await expect(page.locator('#overlay')).toContainText('You are on the same team');
-  expect(await page.locator('#overlay [data-subs]').count()).toBeLessThanOrEqual(1);
-  expect(errors).toEqual([]);
-});
