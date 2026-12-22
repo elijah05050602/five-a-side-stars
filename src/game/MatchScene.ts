@@ -11,7 +11,7 @@ import { toonMaterial } from './toon';
 import { PlayerModel, type AnimState } from './PlayerModel';
 import { clearPlayerAtlasCache } from './playerAtlas';
 import { clearFaceCache, type Expression } from './playerFace';
-import { CROWD_SHOT_AT, DIVE_RECOVER, MatchSim, RUNOFF_END, RUNOFF_SIDE, type PlayerMatchStats, type SimConfig, type SimPlayer, type Side, type SimEvent, type TrickKind } from './sim';
+import { CROWD_SHOT_AT, DIVE_RECOVER, MatchSim, RUNOFF_END, RUNOFF_SIDE, type PlayerMatchStats, type MatchSnapshot, type SimConfig, type SimPlayer, type Side, type SimEvent, type TrickKind } from './sim';
 import { renderHud, type CeremonyInfo, type HudRefs } from '../ui/hud';
 import { Sfx } from './sfx';
 import { Commentary } from './voice';
@@ -47,7 +47,14 @@ export interface SceneOptions {
    * (see ceremony.ts) before the full-time card.
    */
   trophy?: (r: MatchResult) => Promise<TrophyWin | null>;
+  /** Carry on a saved match: where it had got to, and the weather it was played in. */
+  resume?: { sim: MatchSnapshot; conditions: Conditions };
+  /** Called every few seconds of play and at the big moments, so a closed tab does not lose the match. */
+  onSave?: (sim: MatchSnapshot, conditions: Conditions) => void;
 }
+
+/** Seconds of play between saves of a match in progress. */
+const SAVE_EVERY = 5;
 
 /**
  * Instant replays show this many frames (60 a second) of play before a goal and this many after it, so the ball
@@ -185,12 +192,17 @@ export class MatchScene {
   private ceremony: Ceremony | null = null;
   private ceremonyOver = false;
   private skipCeremony = false;
+  private readonly onSave: SceneOptions['onSave'];
+  private sinceSave = 0;
   private skyColours: { bg: THREE.Color; fog: THREE.Color } | null = null;
 
   constructor(renderer: THREE.WebGLRenderer, uiRoot: HTMLElement, config: SimConfig, private readonly onFinish: (r: MatchResult) => void, private readonly onQuit: () => void, options: SceneOptions = {}) {
     this.sim = new MatchSim(config);
-    this.conditions = resolveConditions(options.weather ?? 'random');
+    if (options.resume) this.sim.restore(options.resume.sim);
+    this.onSave = options.onSave;
+    this.conditions = options.resume?.conditions ?? resolveConditions(options.weather ?? 'random');
     this.commentator = new Commentator(this.conditions);
+    if (options.resume) this.commentator.catchUp(this.sim);
     this.commentator.onSay = (key, score) => this.voice.say(key, score);
     this.voice.load();
     music.preloadJingles();
@@ -253,7 +265,7 @@ export class MatchScene {
     const keep = [...this.extras.nets.map((n) => n.group), this.extras.scoreboard.group];
     if (gfx.batchScenery) batchStatic(pitch, keep);
     else for (const part of stadiumParts(pitch)) batchStatic(part, keep);
-    this.extras.scoreboard.set(this.sim.teams[0].short, this.sim.teams[1].short, 0, 0);
+    this.extras.scoreboard.set(this.sim.teams[0].short, this.sim.teams[1].short, this.sim.score[0], this.sim.score[1]);
 
     this.crowd = new Crowd(this.sim, { lite: gfx.liteCrowd, fill: crowdFill(occasion), endStand: gfx.stadiumExtras ? { runoffEnd: runoff ? RUNOFF_END : 0 } : null, flagsForAll: occasion === 'final' });
     this.crowd.setConditions({ night: this.conditions.time === 'night', weather: this.conditions.weather });
@@ -299,7 +311,8 @@ export class MatchScene {
       onLiftAgain: () => this.liftAgain(),
     }, this.coach ?? undefined);
     // Name the ground in the commentary ticker as the players come out.
-    if (this.sim.mode !== 'tutorial') this.hud.say(`Today's match is at ${this.ground.name}!`);
+    if (options.resume) this.hud.say(`Welcome back! It is ${this.sim.score[0]}-${this.sim.score[1]}.`);
+    else if (this.sim.mode !== 'tutorial') this.hud.say(`Today's match is at ${this.ground.name}!`);
     this.input.attachJoystick(this.hud.joystickZone, this.hud.joystickBase, this.hud.joystickKnob);
     this.input.attachButton(this.hud.btnShoot, 'shoot');
     this.input.attachButton(this.hud.btnPass, 'pass');
@@ -430,6 +443,23 @@ export class MatchScene {
     if (!this.sim.canSub(side) || this.sim.phase === 'fulltime') return;
     this.hud.openSubs(side);
     if (this.sim.phase !== 'paused') this.sim.togglePause();
+  }
+
+  /** Save the match now (the tab is being hidden or closed). Nothing to save before the first kick. */
+  saveNow(): void {
+    if (this.disposed || !this.onSave) return;
+    this.sinceSave = 0;
+    const so = this.sim.shootout;
+    if (so ? !so.results[0].length && !so.results[1].length : this.sim.clock === 0) return;
+    this.onSave(this.sim.snapshot(), this.conditions);
+  }
+
+  /** Save every few seconds of play, and straight away when something happens that nobody would want to lose. */
+  private autosave(dt: number): void {
+    if (!this.onSave) return;
+    if (this.sim.phase !== 'paused' && this.sim.phase !== 'fulltime') this.sinceSave += dt;
+    const big = this.sim.events.some((e) => e.type === 'goal' || e.type === 'miss' || e.type === 'halftime' || e.type === 'fulltime');
+    if (big || this.sinceSave >= SAVE_EVERY) this.saveNow();
   }
 
   /** Snapshot the sim for the replay buffer (about five seconds kept). */
@@ -694,6 +724,7 @@ export class MatchScene {
     // The first step has used the taps (a paused sim steps too, and drops them). Taps during a replay
     // are dropped as well, so they do not take the kick-off the moment it ends.
     if (steps > 0 || replaying || cutting) { this.latches[0].clear(); this.latches[1].clear(); }
+    this.autosave(dt);
     for (const ev of this.sim.events) {
       this.sfx.play(ev);
       if (ev.type === 'fulltime') { music.jingle(this.fullTimeJingle()); this.checkTrophy(); }

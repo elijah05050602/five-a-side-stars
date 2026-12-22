@@ -2,6 +2,7 @@ import { getTournament } from '../data/storage';
 import type { Difficulty, Team } from '../data/types';
 import type { MatchResult, SimMode } from '../game/MatchScene';
 import type { WeatherChoice } from '../game/Weather';
+import type { Resume } from '../game/savedMatch';
 import type { TournamentState } from '../game/tournament';
 import { renderControls } from './controlsScreen';
 import { state, wire } from './screens/shared';
@@ -45,7 +46,10 @@ export interface StartOptions {
 
 export interface Router {
   go(screen: Screen): void;
-  startMatch(o: StartOptions): void;
+  /** Kick off. If another match was cut short, it asks first which one to play; `resume` carries that one on. */
+  startMatch(o: StartOptions, resume?: Resume): void;
+  /** Carry on the match that was cut short, from where it had got to. */
+  resumeMatch(): void;
   /** The guided first-time kick-about. */
   startTutorial(): void;
 }

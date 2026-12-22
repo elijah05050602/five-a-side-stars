@@ -1,6 +1,7 @@
 import { cupInProgress, getCareer, getHall, getLeague, getTeams } from '../../data/storage';
 import { careerAge, seasonName } from '../../game/career';
 import { STICKERS, getProgress } from '../../data/progress';
+import { savedMatch, savedTitle, scoreLine } from '../../game/savedMatch';
 import { esc } from '../hud';
 import { version } from '../../../package.json';
 import { dock, shellBar, wireShell } from '../shell';
@@ -14,6 +15,7 @@ export function renderMenu(root: HTMLElement, router: Router): void {
   const cup = cupInProgress();
   const progress = getProgress();
   const teams = getTeams();
+  const waiting = savedMatch();
   const hasKeyboard = window.matchMedia('(pointer: fine)').matches;
   root.className = 'screen-root lobby-root';
   root.innerHTML = `
@@ -30,6 +32,7 @@ export function renderMenu(root: HTMLElement, router: Router): void {
           <div class="mascot-chip"><span class="mascot-num">${teams.length}</span><span><strong>${teams.length === 1 ? 'Team ready' : 'Teams ready'}</strong><small>${esc(teams[0]?.name ?? 'Create a team')}</small></span></div>
         </div>
         <div class="portals">
+          ${waiting ? `<button class="portal portal-green portal-carry-on" id="m-resume"><span class="portal-icon">⏯️</span><span class="portal-text"><small>${esc(savedTitle(waiting))}</small><strong>CARRY ON YOUR MATCH</strong><span>${esc(scoreLine(waiting))}</span></span></button>` : ''}
           <button class="launcher" id="m-play">
             <span class="launcher-bolt">⚡</span>
             <span class="launcher-text"><small>Play now</small><strong>QUICK MATCH</strong><span>Against the computer, or a friend on the same keyboard</span></span>
@@ -53,6 +56,7 @@ export function renderMenu(root: HTMLElement, router: Router): void {
   wireShell(root, router);
   state.onEscape = null;
   root.querySelector('#m-play')!.addEventListener('click', () => router.go({ name: 'setup' }));
+  root.querySelector('#m-resume')?.addEventListener('click', () => router.resumeMatch());
   root.querySelector('#m-cup')!.addEventListener('click', () => router.go(cup ? { name: 'tournament' } : { name: 'setup', mode: 'tournament' }));
   root.querySelector('#m-league')!.addEventListener('click', () => router.go(league ? { name: 'league' } : { name: 'setup', mode: 'league' }));
   root.querySelector('#m-career')!.addEventListener('click', () => router.go(career ? { name: 'career' } : { name: 'setup', mode: 'career' }));
