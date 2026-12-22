@@ -5,6 +5,7 @@ import { esc } from '../hud';
 import { version } from '../../../package.json';
 import { dock, shellBar, wireShell } from '../shell';
 import { state } from './shared';
+import { dailyStrip, wireDaily } from './dailyParts';
 import type { Router } from '../screens';
 
 export function renderMenu(root: HTMLElement, router: Router): void {
@@ -35,6 +36,7 @@ export function renderMenu(root: HTMLElement, router: Router): void {
             <span class="launcher-text"><small>Play now</small><strong>QUICK MATCH</strong><span>Against the computer, or a friend on the same keyboard</span></span>
             <span class="launcher-go">KICK OFF ⚽</span>
           </button>
+          ${dailyStrip()}
           <div class="portal-grid">
             <button class="portal portal-gold" id="m-cup"><span class="portal-icon">🏆</span><span class="portal-text"><small>Four-team cup</small><strong>TOURNAMENT</strong><span>${cup ? 'Carry on your cup' : 'Two semis and a final'}</span></span></button>
             <button class="portal portal-green" id="m-league"><span class="portal-icon">📋</span><span class="portal-text"><small>${league ? `Tier ${league.tier} · season ${league.season}` : 'Five tiers to climb'}</small><strong>LEAGUE</strong><span>${league ? 'Carry on your season' : 'Start in the Acorn League'}</span></span></button>
@@ -66,5 +68,6 @@ export function renderMenu(root: HTMLElement, router: Router): void {
   // Space kicks off from the lobby (never mid-match: Space is the shoot key there).
   const onKey = (e: KeyboardEvent) => { if (e.code === 'Space' && !(e.target instanceof HTMLButtonElement) && !document.body.classList.contains('in-match')) { e.preventDefault(); router.go({ name: 'setup' }); } };
   window.addEventListener('keydown', onKey);
-  state.cleanup = () => window.removeEventListener('keydown', onKey);
+  const stopDaily = wireDaily(root, router);
+  state.cleanup = () => { window.removeEventListener('keydown', onKey); stopDaily(); };
 }

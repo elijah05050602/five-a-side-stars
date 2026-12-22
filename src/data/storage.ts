@@ -11,6 +11,7 @@ import { tierInfo } from '../game/league';
 import { TIER_COUNT, freshRecord, type CareerWorld, type ClubRecord, type HeadToHead, type Playoff, type TierSeason, type WorldClub, type WorldNews } from '../game/careerWorld';
 import type { TournamentState } from '../game/tournament';
 import { ensureSkills, fitSkills } from './skills';
+import { readDaily } from './daily';
 import { freshProgress, type Progress } from './progress';
 import { AGE_GROUPS, BADGE_SHAPES, GENDERS, BOOT_STYLES, BUILDS, HAIR_STYLES, KIT_PATTERNS, POSITIONS, SPECIALS, type AgeGroup, type Gender, type Kit, type Player, type Position, type Team } from './types';
 import { FORMATIONS } from './formations';
@@ -246,6 +247,8 @@ function readProgress(p: unknown): Progress | null {
     counts: o.counts && typeof o.counts === 'object' && !Array.isArray(o.counts)
       ? Object.fromEntries(Object.entries(o.counts).filter(([, v]) => typeof v === 'number' && Number.isFinite(v) && v > 0).map(([k, v]) => [k, Math.floor(v)]))
       : {},
+    // The daily challenge (added later): an older save, or one that does not read, just starts today's.
+    daily: readDaily(o.daily),
   };
 }
 
