@@ -368,6 +368,16 @@ describe('the cup and the motion setting live in the save', () => {
     expect(getTournament()).toBeNull();
   });
 
+  it('remembers two players sharing a season, and an older save starts with one', () => {
+    localStorage.setItem(KEY, JSON.stringify({ teams: getTeams(), settings: { beginnerHelp: true } }));
+    reloadSave();
+    expect(getSettings().beginnerHelp).toBe(true);
+    expect(getSettings().seasonCoop).toBe(false);
+    updateSettings({ seasonCoop: true });
+    reloadSave();
+    expect(getSettings().seasonCoop).toBe(true);
+  });
+
   it('turns the old reduce-motion switch into a motion choice', () => {
     localStorage.setItem(KEY, JSON.stringify({ teams: getTeams(), settings: { reduceMotion: true } }));
     reloadSave();

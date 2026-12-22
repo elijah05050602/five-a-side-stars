@@ -25,7 +25,7 @@ Pages workflow runs the tests again before it deploys.
 ## Ways to play
 
 - **Quick Match**: one match against the computer (or a friend on the same keyboard).
-- **🤝 Two players, one team**: in a quick match, a tournament or a shoot-out, two players can team up against the computer on one keyboard or two controllers. Whoever has the ball keeps it, the other runs for a pass, and in a shoot-out they take turns to shoot and to go in goal.
+- **🤝 Two players, one team**: in any match except training, league and career included, two players can team up against the computer on one keyboard or two controllers. Whoever has the ball keeps it, the other runs for a pass, and in a shoot-out they take turns to shoot and to go in goal.
 - **Tournament**: a four-team cup with two semi-finals and a final. Draws go to penalties. The cup is saved, so you can leave and carry on later; in a two-player cup both players can reach the final.
 - **Carry on a match**: a match or shoot-out is saved every few seconds, so a closed tab does not lose it. The lobby shows a Carry on button with the score, and play starts again from a kick-off (or the next penalty). Quit match gives it up, and training is not saved.
 - **League**: a saved career through five tiers, from the Acorn League (Tier 5) up to the Star Premier League (Tier 1). Five matches a season, top two go up, bottom goes down, and the computer teams get stronger every tier.

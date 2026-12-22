@@ -1,11 +1,14 @@
 /** The parts the league and career screens share: the table, the next match and kicking it off. */
 import type { Team } from '../../data/types';
+import { controlsSentence } from '../../data/controls';
+import { getSettings, updateSettings } from '../../data/storage';
 import type { TableRow } from '../../game/league';
 import { esc } from '../hud';
 import { badgeSvg } from '../kitPreview';
 import { logoControls } from '../logoUpload';
 import type { Router, StartOptions } from '../screens';
 import { resolveKits } from './setup';
+import { pressed } from './shared';
 
 export interface TableOptions {
   /** Team names are buttons that open the team's page. */
@@ -38,6 +41,38 @@ export function tableCard(table: TableRow[], tier: number, upNote: string, logos
 
 export interface NextMatch { home: Team; away: Team; youAreHome: boolean }
 
+/** Two people can share a keyboard (or two controllers) here; on a phone or tablet the touch buttons are for one. */
+const canShare = (): boolean => window.matchMedia('(pointer: fine)').matches;
+
+const seasonCoop = (): boolean => canShare() && getSettings().seasonCoop;
+
+/** One player, or two together on your team. The choice stays for the rest of the season, and can be changed before any match. */
+export function playersPicker(): string {
+  if (!canShare()) return '';
+  const on = seasonCoop();
+  return `<div class="players-pick">
+              <div class="pills" role="group" aria-label="Players"><button class="pill" data-season-players="1" ${pressed(!on)}>1 player</button><button class="pill" data-season-players="2" ${pressed(on)}>🤝 2 players, same team</button></div>
+              <p class="muted small" data-season-keys ${on ? '' : 'hidden'}>Player 1: ${esc(controlsSentence('p1'))}.<br/>Player 2: ${esc(controlsSentence('p2'))}.</p>
+            </div>`;
+}
+
+export function wirePlayersPicker(root: HTMLElement): void {
+  const show = () => {
+    const on = seasonCoop();
+    root.querySelectorAll<HTMLElement>('[data-season-players]').forEach((b) => {
+      const mine = (b.dataset.seasonPlayers === '2') === on;
+      b.classList.toggle('is-active', mine);
+      b.setAttribute('aria-pressed', String(mine));
+    });
+    root.querySelectorAll<HTMLElement>('[data-season-keys]').forEach((p) => { p.hidden = !on; });
+  };
+  root.querySelectorAll<HTMLElement>('[data-season-players]').forEach((b) => b.addEventListener('click', () => {
+    updateSettings({ seasonCoop: b.dataset.seasonPlayers === '2' });
+    show();
+  }));
+  show();
+}
+
 /** The next match: both badges with yours marked, and a play button with the given id. */
 export function nextMatchHtml(next: NextMatch, label: string, playId: string, flag = ''): string {
   return `
@@ -45,13 +80,14 @@ export function nextMatchHtml(next: NextMatch, label: string, playId: string, fl
             <div class="fx-team ${next.youAreHome ? 'is-you' : ''}">${badgeSvg(next.home.badge, 40)}<span class="fx-name">${esc(next.home.name)}</span></div>
             <div class="vs-mid">VS</div>
             <div class="fx-team ${!next.youAreHome ? 'is-you' : ''}">${badgeSvg(next.away.badge, 40)}<span class="fx-name">${esc(next.away.name)}</span></div>
+            ${playersPicker()}
             <button class="btn btn-primary btn-big" id="${playId}">⚽ Play next match</button>`;
 }
 
 /** Kick off the next match. The human always controls the home side of the sim, so your team goes there; the table flips the score when you were away. */
 export function playNextMatch(router: Router, next: NextMatch, o: Pick<StartOptions, 'halfSeconds' | 'cpuLevel' | 'league' | 'career' | 'starId' | 'big' | 'mode'>): void {
   const [h, a] = resolveKits(next.youAreHome ? next.home : next.away, next.youAreHome ? next.away : next.home);
-  router.startMatch({ home: h, away: a, difficulty: 'normal', mode: 'match', ...o });
+  router.startMatch({ home: h, away: a, difficulty: 'normal', mode: 'match', coop: seasonCoop(), ...o });
 }
 
 /** Career rules for the note under the table. */

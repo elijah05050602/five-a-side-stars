@@ -3,7 +3,7 @@ import { recordSeason } from '../../data/progress';
 import { TIERS, computeTable, nextFixture, nextSeason, seasonOutcome, seasonOver, tierInfo } from '../../game/league';
 import { esc } from '../hud';
 import { wireLogoControls } from '../logoUpload';
-import { nextMatchHtml, playNextMatch, tableCard } from './leagueParts';
+import { nextMatchHtml, playNextMatch, tableCard, wirePlayersPicker } from './leagueParts';
 import { formFrom, matchPreview } from '../../game/news';
 import { previewHtml } from './newsParts';
 import { leagueLookup, openLeagueTeamPage, seasonAwardsHtml, statsHtml, teamStatsHtml } from './worldParts';
@@ -74,6 +74,7 @@ export function renderLeague(root: HTMLElement, router: Router): void {
   });
   const wireLogos = () => wireLogoControls(area, (key) => ls.teams.find((t) => t.id === key)?.badge, () => { setLeague(ls); renderLeague(root, router); });
   wireLogos();
+  wirePlayersPicker(root);
   root.querySelector('#l-play')?.addEventListener('click', () => playNextMatch(router, next!, { halfSeconds: ls.halfSeconds, league: true, cpuLevel: info.level }));
   root.querySelector('#l-next')?.addEventListener('click', () => { setLeague(nextSeason(ls, you)); renderLeague(root, router); });
   root.querySelector('#l-quit')?.addEventListener('click', async () => {

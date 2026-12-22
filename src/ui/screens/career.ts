@@ -11,7 +11,7 @@ import { clubById, seasonIndex, tierOf } from '../../game/careerWorld';
 import { CUP_ROUNDS, cupName, cupOver, yourTie, type CupTie } from '../../game/careerCup';
 import { esc } from '../hud';
 import { badgeSvg, kitChip } from '../kitPreview';
-import { careerTableNote, nextMatchHtml, playNextMatch, tableCard } from './leagueParts';
+import { careerTableNote, nextMatchHtml, playNextMatch, playersPicker, tableCard, wirePlayersPicker } from './leagueParts';
 import { matchPreview } from '../../game/news';
 import { goalText } from '../../game/seasonGoals';
 import { previewHtml } from './newsParts';
@@ -72,6 +72,7 @@ function cupCard(c: CareerState, you: Team): string {
     <div class="cup-bracket">${rounds}</div>
     ${tie ? `<div class="cup-next"><span class="muted">${CUP_ROUNDS[cup.round]}${clubById(c.world, opp)?.team.id === c.world.rivalId ? ' · 🔥 against your rival!' : ''}</span>
       <p><strong>${esc(you.name)}</strong> v <strong>${esc(name(opp))}</strong> <span class="muted small">(Tier ${tierOf(c.world, opp)})</span></p>
+      ${playersPicker()}
       ${tie.score ? '<button class="btn btn-primary btn-big" id="k-cup-pens">🥅 Penalty shoot-out!</button>' : `<button class="btn btn-primary btn-big" id="k-cup">⚽ Play the ${CUP_ROUNDS[cup.round].toLowerCase()}</button>`}</div>` : ''}
   </div>`;
 }
@@ -260,6 +261,7 @@ export function renderCareer(root: HTMLElement, router: Router, justGrew: Growth
             <div class="vs-mid">VS</div>
             <div class="fx-team">${badgeSvg(po.opponent.team.badge, 40)}<span class="fx-name">${esc(po.opponent.team.name)}</span></div>
             <p class="muted small">${esc(po.opponent.team.name)} finished ${po.up ? '5th in the' : '2nd in the'} ${esc(tierInfo(po.opponent.tier).name)}. One match: win it and ${po.up ? 'you go up' : 'you stay up'}! A draw goes to penalties.</p>
+            ${playersPicker()}
             ${w.playoff && w.playoff.won === null ? '<button class="btn btn-primary btn-big" id="k-pens">🥅 Penalty shoot-out!</button>' : '<button class="btn btn-primary btn-big" id="k-playoff">⚽ Play the play-off</button>'}` : c.done ? '<button class="btn btn-primary btn-big" id="k-new">🌱 Start a new career</button>' : `
             <button class="btn btn-primary btn-big" id="k-next">${lastSeason ? (lastYear ? '🎓 Finish the career' : `🎒 Move up to ${CAREER_AGES[c.year]}`) : '▶️ Next mini season'}</button>`}
           <button class="btn btn-blue" id="k-edit">👕 Team looks</button>
@@ -292,6 +294,7 @@ export function renderCareer(root: HTMLElement, router: Router, justGrew: Growth
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-club]');
     if (el) openClubPage(c, you, el.dataset.club!);
   });
+  wirePlayersPicker(root);
   const playoffStart = (mode: 'match' | 'shootout') => {
     if (!po) return;
     playNextMatch(router, { home: you, away: po.opponent.team, youAreHome: true }, { halfSeconds: mode === 'shootout' ? 60 : c.halfSeconds, career: true, cpuLevel: po.cpuLevel, starId: c.starId, big: 'playoff', mode });
