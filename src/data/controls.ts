@@ -48,7 +48,7 @@ export const PAD_SLOTS = 2;
 
 export const ACTION_LABELS: Record<Action, string> = {
   up: 'Move up', down: 'Move down', left: 'Move left', right: 'Move right',
-  shoot: 'Shoot (hold to power up)', pass: 'Pass', lob: 'Lob pass / cross', sprint: 'Sprint', switch: 'Switch player', trick: 'Trick', pause: 'Pause', subs: 'Subs',
+  shoot: 'Shoot (hold to power up) / Tackle', pass: 'Pass', lob: 'Lob pass / cross', sprint: 'Sprint', switch: 'Switch player', trick: 'Trick', pause: 'Pause', subs: 'Subs',
 };
 
 const SOLO_KEYS = (): KeyMap => ({
@@ -246,5 +246,5 @@ export function moveKeysLabel(profile: KeyProfile): string {
 /** One plain sentence of a profile's main keys, e.g. "↑ ← ↓ → to move, hold Space to shoot, D to pass...". */
 export function controlsSentence(profile: KeyProfile): string {
   const k = (a: Action) => firstKey(profile, a);
-  return `${moveKeysLabel(profile)} to move, hold ${k('shoot')} to shoot, ${k('pass')} to pass (hold for longer), ${k('lob')} to lob a cross, ${k('sprint')} to sprint, ${k('switch')} to switch, ${k('trick')} for a trick`;
+  return `${moveKeysLabel(profile)} to move, hold ${k('shoot')} to shoot (or press it to tackle), ${k('pass')} to pass (hold for longer), ${k('lob')} to lob a cross, ${k('sprint')} to sprint, ${k('switch')} to switch, ${k('trick')} for a trick`;
 }

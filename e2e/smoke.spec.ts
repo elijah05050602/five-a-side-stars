@@ -649,3 +649,44 @@ test('a rematch starts in one tap, counts the wins and follows how you get on', 
   await expect(page.locator('.series')).toContainText('2 wins');
   expect(errors).toEqual([]);
 });
+
+test('on a phone, Shoot turns into Tackle while the other team has the ball, and wins it back', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  const errors: string[] = [];
+  await toLobby(page, errors);
+  await page.locator('#m-play').tap();
+  await page.locator('#s-go').tap();
+  await expect.poll(() => page.evaluate(() => !!(window as DebugWindow).__match)).toBe(true);
+  await expect(page.locator('#btn-shoot')).toHaveAttribute('aria-label', 'Shoot');
+  type P = { isKeeper: boolean; pos: { x: number; z: number }; vel: { x: number; z: number }; facing: number; match: { tackles: number }; tackleTimer: number; mul: { tackle: number } };
+  type S = { phase: string; players: P[]; controlled: P; teamOf(side: number): P[]; ball: { owner: P | null; pos: { x: number; z: number }; vel: { x: number; z: number }; y: number } };
+  /** An opponent stands on the ball just in front of your player. */
+  const faceOff = () => page.evaluate(() => {
+    const s = (window as unknown as { __match: { sim: S } }).__match.sim;
+    const them = s.teamOf(1).find((p) => !p.isKeeper)!, you = s.controlled;
+    s.phase = 'play';
+    you.pos = { x: 0, z: 0 };
+    you.mul.tackle = 3;
+    them.pos = { x: 1.4, z: 0 };
+    them.vel = { x: 0, z: 0 };
+    them.facing = Math.PI;
+    s.ball.owner = them;
+    s.ball.pos = { x: 1.1, z: 0 };
+    s.ball.y = 0;
+  });
+  const tackles = () => page.evaluate(() => (window as unknown as { __match: { sim: S } }).__match.sim.teamOf(0).reduce((n, p) => n + p.match.tackles, 0));
+  await faceOff();
+  await expect(page.locator('#btn-shoot')).toHaveAttribute('aria-label', 'Tackle');
+  await expect.poll(async () => {
+    if (await tackles()) return true;
+    await faceOff();
+    await page.locator('#btn-shoot').dispatchEvent('pointerdown', { pointerId: 5, pointerType: 'touch' });
+    await page.waitForTimeout(150);
+    await page.locator('#btn-shoot').dispatchEvent('pointerup', { pointerId: 5, pointerType: 'touch' });
+    await page.waitForTimeout(700);
+    return (await tackles()) > 0;
+  }).toBe(true);
+  expect(errors).toEqual([]);
+  await context.close();
+});

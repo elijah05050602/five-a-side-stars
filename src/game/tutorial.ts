@@ -1,19 +1,20 @@
 import type { MatchSim, SimEvent, SimPlayer, V2 } from './sim';
 
-export type TutorialStep = 'move' | 'pass' | 'shoot' | 'trick' | 'done';
-export const TUTORIAL_STEPS: Exclude<TutorialStep, 'done'>[] = ['move', 'pass', 'shoot', 'trick'];
+export type TutorialStep = 'move' | 'pass' | 'shoot' | 'trick' | 'tackle' | 'done';
+export const TUTORIAL_STEPS: Exclude<TutorialStep, 'done'>[] = ['move', 'pass', 'shoot', 'trick', 'tackle'];
 
 const PRAISE: Record<Exclude<TutorialStep, 'done'>, string> = {
   move: 'Nice running!',
   pass: 'Great pass!',
   shoot: 'GOAL! What a strike!',
   trick: 'Silky skills!',
+  tackle: 'You won it back!',
 };
 
 /**
  * The first-time kick-about: you, one team-mate and a keeper who lets most shots
  * in. Each step waits for the learner to do the thing (run to the star, pass,
- * score, try a trick) and fetches the ball back whenever it runs away.
+ * score, try a trick, win the ball back) and fetches the ball back whenever it runs away.
  */
 export class TutorialCoach {
   step: TutorialStep = 'move';
@@ -32,6 +33,8 @@ export class TutorialCoach {
     hero.facing = 0;
     const mate = this.mate;
     if (mate) { mate.home = { x: -L * 0.12, z: -W * 0.32 }; mate.pos = { ...mate.home }; }
+    const rival = sim.tutorialRival;
+    if (rival) { rival.home = { x: 0, z: W * 0.47 }; rival.pos = { ...rival.home }; }
     this.giveBall();
     this.marker = { x: -L * 0.04, z: W * 0.06 };
   }
@@ -51,7 +54,9 @@ export class TutorialCoach {
       else if (sim.phase === 'goal' && this.praiseTimer < 0.4) this.giveBall();
       return;
     }
-    const hero = this.hero, b = sim.ball;
+    const hero = this.hero, b = sim.ball, rival = sim.tutorialRival;
+    // The opponent watches from the touchline until it is their turn.
+    if (rival && this.step !== 'tackle') rival.kickCooldown = 0.5;
     switch (this.step) {
       case 'move':
         if (this.marker && Math.hypot(hero.pos.x - this.marker.x, hero.pos.z - this.marker.z) < 1.1) this.done();
@@ -65,6 +70,9 @@ export class TutorialCoach {
       case 'trick':
         if (events.some((e) => e.type === 'trick' && e.player === hero.info)) this.done();
         break;
+      case 'tackle':
+        if (!rival || events.some((e) => e.type === 'tackle' && e.player === hero.info)) this.done();
+        break;
     }
     if (this.praiseTimer > 0) return;
     // Fetch the ball back if it gets away: the keeper has it, it stopped out of reach, or a goal came at the wrong time.
@@ -72,7 +80,7 @@ export class TutorialCoach {
     this.keeperTimer = keeperHas ? this.keeperTimer + dt : 0;
     const loose = b.owner === null && Math.hypot(b.vel.x, b.vel.z) < 1;
     this.looseTimer = loose ? this.looseTimer + dt : 0;
-    if (this.keeperTimer > 0.7 || this.looseTimer > 1.5 || (sim.phase === 'goal' && sim.phaseTimer > 1.2)) this.giveBall();
+    if (this.keeperTimer > 0.7 || this.looseTimer > 1.5 || (sim.phase === 'goal' && sim.phaseTimer > 1.2)) this.restart();
   }
 
   /** Skip straight to the end (used by tests). */
@@ -104,13 +112,30 @@ export class TutorialCoach {
       if (mate) mate.home = { x: -L * 0.1, z: -W * 0.35 };
     }
     if (this.step === 'done') return;
+    if (this.step === 'tackle') { this.restart(); return; }
     if (this.sim.ball.owner !== hero && this.step !== 'shoot') this.giveBall();
     if (this.step === 'shoot' && this.sim.ball.owner !== this.mate) this.giveBall();
   }
 
-  /** Put the ball at the learner's feet and carry on. */
-  private giveBall(): void {
-    const sim = this.sim, hero = this.hero, b = sim.ball;
+  /** Start the step's play again: the ball goes to the opponent when it is there to be won, or else to the learner. */
+  private restart(): void {
+    const { sim, hero } = this, rival = sim.tutorialRival;
+    if (this.step !== 'tackle' || !rival) { this.giveBall(); return; }
+    // A few strides in front of the learner, facing them.
+    const L = sim.length;
+    if (Math.abs(hero.pos.x) > L * 0.3) { hero.pos = { x: 0, z: 0 }; hero.vel = { x: 0, z: 0 }; }
+    rival.home = { x: hero.pos.x + (hero.pos.x > 0 ? -1 : 1) * L * 0.16, z: 0 };
+    rival.pos = { ...rival.home };
+    rival.vel = { x: 0, z: 0 };
+    rival.aiTarget = { x: rival.home.x, z: sim.width * 0.2 };
+    rival.facing = hero.pos.x > 0 ? 0 : Math.PI;
+    hero.facing = hero.pos.x > 0 ? Math.PI : 0;
+    this.giveBall(rival);
+  }
+
+  /** Put the ball at someone's feet (the learner's) and carry on. */
+  private giveBall(hero = this.hero): void {
+    const sim = this.sim, b = sim.ball;
     if (sim.phase === 'goal') {
       // Back out of the net: start again from the edge of the area.
       hero.pos = { x: sim.length * 0.12, z: 0 };
