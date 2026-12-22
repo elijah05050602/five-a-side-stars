@@ -148,8 +148,8 @@ test('full time works from the keyboard and the results follow', async ({ page }
 
 test("today's challenge starts from the lobby, and doing it wins its sticker", async ({ page }) => {
   const errors: string[] = [];
-  // 20 January 2027 is a "Play 2 matches" day.
-  await page.clock.setFixedTime(new Date('2027-01-20T12:00:00'));
+  // 12 January 2027 is a "Play 2 matches" day.
+  await page.clock.setFixedTime(new Date('2027-01-12T12:00:00'));
   await toLobby(page, errors);
   await expect(page.locator('#m-daily')).toContainText('0 of 2');
   for (const n of [1, 2]) {

@@ -208,6 +208,10 @@ export interface SimBall {
   receiver: SimPlayer | null;
   /** The current flight is a lob or cross, which checks up when it lands. */
   lofted: boolean;
+  /** The current flight is a cross into the box for a team-mate, who goes up to head it. */
+  cross: boolean;
+  /** The current flight is a header at goal. */
+  headed: boolean;
   /** Team-mate whose completed pass set up the current possession; credited with an assist on a goal. */
   assist: SimPlayer | null;
   /** Where the ball was last kicked from: a keeper has longer to read a shot from far out. */
@@ -246,6 +250,8 @@ export interface GoalEvent {
   at?: { y: number; z: number };
   /** Scored with a super skill (a Rocket Shot, or while a super was running). */
   super?: boolean;
+  /** Scored with a header. */
+  header?: boolean;
 }
 
 export interface SimEvent {
@@ -343,10 +349,14 @@ export const CROWD_SHOT_AT = 3.4;
 export const SLIDE_AT = 1.25;
 /** A header's pace as a share of a shot's. */
 const HEADER_POWER = 0.62;
+const HEADER_POWER_YOURS = 0.76;
 /** A high ball above this (times the age scale) is headed rather than chested. */
 const HEAD_HEIGHT = 0.8;
 /** A lower cross than this can still be met with a diving header. */
 const DIVE_HEAD_HEIGHT = 0.35;
+/** Where a kid running on to a cross means to meet it, and the highest they can leap for it (times the age scale). */
+const CROSS_MEET = 1;
+const CROSS_LEAP = 1.7;
 /** A dive lasts 1 / DIVE_RATE seconds: DIVE_AIR seconds of it in the air, the rest lying on the grass. */
 const DIVE_RATE = 2;
 const DIVE_AIR = 0.32;
@@ -478,7 +488,7 @@ export class MatchSim {
     this.goalWidth = this.stats.goalWidth;
     this.goalHeight = 1.0 + 0.6 * this.stats.scale;
     this.goalDepth = 1.2;
-    this.ball = { pos: v(), y: 0, vel: v(), vy: 0, radius: 0.12 + 0.05 * this.stats.scale, spin: 0, owner: null, lastTouch: null, lastKick: null, flightId: 0, keeperTried: -1, penaltyShot: false, wasPass: false, receiver: null, lofted: false, assist: null, kickedFrom: v(), superShot: false, superPass: false, thrower: null, inGoal: 0 };
+    this.ball = { pos: v(), y: 0, vel: v(), vy: 0, radius: 0.12 + 0.05 * this.stats.scale, spin: 0, owner: null, lastTouch: null, lastKick: null, flightId: 0, keeperTried: -1, penaltyShot: false, wasPass: false, receiver: null, lofted: false, cross: false, headed: false, assist: null, kickedFrom: v(), superShot: false, superPass: false, thrower: null, inGoal: 0 };
     // Beginner help (Starter) starts from an Easy computer team, whatever was picked before, and then it runs and
     // thinks slower, tackles and saves softer, and shoots worse from closer in. League play keeps its tier's strength.
     const base = config.cpuLevel !== undefined ? diffForLevel(config.cpuLevel) : DIFF[config.assist ? 'easy' : config.difficulty];
@@ -932,6 +942,7 @@ export class MatchSim {
     if (this.ball.owner) {
       this.lastOwnerSide = this.ball.owner.side;
       this.ball.superShot = false;
+      this.ball.headed = false;
       this.ball.superPass = false;
     }
     if (this.supersOn) this.safely(() => this.fillSupers(dt, eventsBefore));
@@ -1986,7 +1997,15 @@ export class MatchSim {
     if (speed < 0.5) return v(b.pos.x, b.pos.z);
     if (b.y > 0.3 || b.vy > 1) {
       // In the air (a lob or a cross): run to where it will come down.
-      const t = (b.vy + Math.sqrt(b.vy * b.vy + 2 * 9.81 * b.y)) / 9.81;
+      // The kid a cross is meant for gets there sooner, to meet it at head height on its way down.
+      // Once it is lower than that, it is the landing spot after all.
+      let meet = 0;
+      if (b.cross && b.receiver === p) {
+        const top = b.y + (b.vy * b.vy) / (2 * 9.81);
+        meet = Math.min(CROSS_MEET * this.stats.scale + 0.1, top * 0.8);
+        if (b.vy < 0 && b.y < meet) meet = 0;
+      }
+      const t = (b.vy + Math.sqrt(b.vy * b.vy + 2 * 9.81 * (b.y - meet))) / 9.81;
       return v(b.pos.x + b.vel.x * t * 0.95, b.pos.z + b.vel.z * t * 0.95);
     }
     const dir = norm(b.vel);
@@ -2437,10 +2456,15 @@ export class MatchSim {
       if (b.superPass && b.lastKick && p.side !== b.lastKick.side) continue; // a Magic Pass cannot be cut out
       const d = dist(p.pos, b.pos);
       const kr = this.reachOf(p);
-      const reach = p.isKeeper ? (p.diveAnim > 0 ? kr : p.recover > 0 ? kr * 0.35 : kr * 0.55) : controlR;
+      // The kid a cross is meant for throws themselves at it, but waits for it to start coming down.
+      const leaps = b.cross && b.receiver === p && !p.isKeeper && this.canHead(p);
+      if (leaps && b.vy > 0) continue;
+      // It goes over the defenders on its way up.
+      if (b.cross && b.lastKick && p.side !== b.lastKick.side && !p.isKeeper && b.vy > 0) continue;
+      const reach = p.isKeeper ? (p.diveAnim > 0 ? kr : p.recover > 0 ? kr * 0.35 : kr * 0.55) : leaps ? controlR * 1.5 : controlR;
       // The intended receiver of a lob can chest or head it down; everyone else needs it at their feet.
       const meantFor = b.wasPass && b.receiver === p;
-      const maxHeight = p.isKeeper ? this.goalHeight : (meantFor && b.lofted ? 1.3 : 0.6) * this.stats.scale + 0.2;
+      const maxHeight = p.isKeeper ? this.goalHeight : (leaps ? CROSS_LEAP : meantFor && b.lofted ? 1.3 : 0.6) * this.stats.scale + 0.2;
       // In a 50/50 the stronger kid gets there first.
       // The player a pass is meant for is already attacking the ball, so wins a close call.
       const eff = (p.isKeeper ? d : d / Math.sqrt(p.mul.strength)) * (meantFor ? 0.6 : 1);
@@ -2563,6 +2587,8 @@ export class MatchSim {
     b.wasPass = false;
     b.receiver = null;
     b.lofted = false;
+    b.cross = false;
+    b.headed = false;
     b.superShot = false;
     b.superPass = false;
     b.thrower = null;
@@ -3117,7 +3143,7 @@ export class MatchSim {
     if (this.phase !== 'play' || this.mode === 'tutorial') return false;
     const gx = this.goalX(p.side);
     const toGoal = Math.abs(gx - p.pos.x);
-    return toGoal < this.width * 0.26 + 2.2 * this.stats.scale + 1 && toGoal > 0.8 && Math.abs(p.pos.z) < this.goalWidth * 1.5;
+    return toGoal < this.width * 0.26 + 3 * this.stats.scale + 1 && toGoal > 0.8 && Math.abs(p.pos.z) < this.goalWidth * 1.5;
   }
 
   /** A header: weaker than a shot and aimed down, but straight off the cross with no time for the keeper to set. */
@@ -3128,12 +3154,17 @@ export class MatchSim {
     else b.assist = null;
     const goal = v(this.goalX(p.side), 0);
     const spread = ((1 - this.stats.control) * 0.9 + 0.35) * p.mul.spread;
-    const targetZ = clamp(rand(-this.goalWidth / 2, this.goalWidth / 2) * 0.7 + rand(-spread, spread), -this.goalWidth * 0.6, this.goalWidth * 0.6);
-    const power = this.stats.power * HEADER_POWER * Math.sqrt(p.mul.power) * (0.9 + 0.2 * p.mul.strength);
+    // Aimed to the side of the goal the keeper has left open. Yours are firmer and nearer the post, because young players want to score.
+    const yours = this.isHuman(p.side);
+    const keeper = this.teamOf((1 - p.side) as Side).find((o) => o.isKeeper);
+    const open = -Math.sign(keeper?.pos.z ?? 0) || (Math.random() < 0.5 ? -1 : 1);
+    const targetZ = clamp(open * this.goalWidth * rand(yours ? 0.28 : 0.1, 0.42) + rand(-spread, spread) * 0.5, -this.goalWidth * 0.6, this.goalWidth * 0.6);
+    const power = this.stats.power * (yours ? HEADER_POWER_YOURS : HEADER_POWER) * Math.sqrt(p.mul.power) * (0.9 + 0.2 * p.mul.strength);
     const dir = v(goal.x - p.pos.x, targetZ - p.pos.z);
     p.facing = Math.atan2(dir.z, dir.x); // turn the head (and the body after it) towards goal
     this.kick(p, dir, power, -0.6);
     p.kickCooldown = 0.5;
+    b.headed = true;
     this.setMove(p, diving ? 'diveHeader' : 'header');
     p.match.shots++;
     this.events.push({ type: 'shot', side: p.side, player: p.info, header: true });
@@ -3263,16 +3294,22 @@ export class MatchSim {
       // Aim where the receiver will be when it drops.
       const t0 = this.lobFlightTime(dist(p.pos, mate.pos));
       to = v(mate.pos.x + mate.vel.x * t0 * 0.8 - p.pos.x, mate.pos.z + mate.vel.z * t0 * 0.8 - p.pos.z);
+      if (crossing) {
+        // A cross goes in front of them, as near the penalty spot as they can run while it is in the air.
+        const run = v(spot.x - mate.pos.x, spot.z - mate.pos.z), far = len(run), dir = norm(run);
+        const go = Math.min(far, this.stats.speed * mate.speedMul * t0 * 0.7);
+        to = v(mate.pos.x + dir.x * go - p.pos.x, mate.pos.z + dir.z * go - p.pos.z);
+      }
     } else {
       const dir = aim ? norm(aim) : v(Math.cos(p.facing), Math.sin(p.facing));
       const d = 6 + 6 * this.stats.scale;
       to = v(dir.x * d, dir.z * d);
     }
     const d = Math.max(2, len(to));
-    const t = this.lobFlightTime(d);
+    const t = this.lobFlightTime(d) * (crossing ? 1.15 : 1); // a cross hangs a little, for the run on to it
     // A pass lands a little short so it bounces on to the receiver; a cross drops just beyond them, to be met
     // at chest or head height over the marker. The flight is run ahead with the sim's own physics, so it lands there.
-    const carry = crossing && mate ? d + 0.4 * this.stats.scale + 0.3 : d * 0.9;
+    const carry = crossing && mate ? d + 0.9 * this.stats.scale + 0.3 : d * 0.9;
     const { speed, vy } = launchForCarry(carry, (GRAVITY * t) / 2, this.stats.power * 1.1);
     const wobble = (1 - this.stats.control) * 0.3 * p.mul.passWobble;
     const a = Math.atan2(to.z, to.x) + rand(-wobble, wobble);
@@ -3281,6 +3318,8 @@ export class MatchSim {
     this.ball.wasPass = true;
     this.ball.receiver = mate;
     this.ball.lofted = true;
+    this.ball.cross = crossing && mate !== null;
+    if (this.ball.cross && mate) mate.think = 0; // they see it coming and go at once
   }
 
   /** For a cross: the team-mate best placed to attack the ball around the penalty spot (and roughly where the stick points). */
@@ -3317,7 +3356,7 @@ export class MatchSim {
       const ownGoal = touch.side !== scoringSide;
       const scorer = touch.info;
       const superGoal = !ownGoal && (b.superShot || touch.superKind !== null);
-      this.goals.push({ side: scoringSide, scorer, minute: this.minute, ownGoal, at: this.crossedAt ?? { y: b.y, z: b.pos.z }, ...(superGoal ? { super: true } : {}) });
+      this.goals.push({ side: scoringSide, scorer, minute: this.minute, ownGoal, at: this.crossedAt ?? { y: b.y, z: b.pos.z }, ...(superGoal ? { super: true } : {}), ...(b.headed && !ownGoal ? { header: true } : {}) });
       if (!ownGoal && this.mode === 'match') {
         touch.match.goals++;
         if (superGoal) touch.match.superGoals++;
