@@ -315,6 +315,86 @@ test('a tap on the goal replay skips it and kicks nothing', async ({ page }) => 
   expect(errors).toEqual([]);
 });
 
+/** Stand-in voices: the test browser has none. Each line spoken is kept in window.__said, and `slow` never finishes one. */
+async function fakeVoices(page: Page, voices: { lang: string; localService: boolean }[], slow = false): Promise<void> {
+  await page.addInitScript(({ voices, slow }) => {
+    const said: { text: string; voice: string }[] = [];
+    type Line = { text: string; voice: { lang: string }; onstart?: () => void; onend?: () => void };
+    const synth = {
+      getVoices: () => voices.map((v) => ({ ...v, name: v.lang, default: false })),
+      cancel: () => undefined,
+      addEventListener: () => undefined,
+      speak: (u: Line) => { said.push({ text: u.text, voice: u.voice.lang }); setTimeout(() => { u.onstart?.(); if (!slow) u.onend?.(); }, 5); },
+    };
+    Object.defineProperty(window, 'speechSynthesis', { value: synth });
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class { constructor(public text: string) {} } });
+    (window as unknown as { __said: typeof said }).__said = said;
+  }, { voices, slow });
+}
+const said = (page: Page) => page.evaluate(() => (window as unknown as { __said: { text: string; voice: string }[] }).__said);
+
+/** Start a league from the lobby. */
+async function toLeague(page: Page): Promise<void> {
+  await page.locator('[data-nav="league"]').first().click();
+  await page.locator('#s-go').click();
+  await expect(heading(page)).toHaveText('League');
+}
+
+test('a Listen button reads the Gazette out loud with a voice on the device', async ({ page }) => {
+  const errors: string[] = [];
+  await fakeVoices(page, [{ lang: 'en-GB', localService: false }, { lang: 'en-US', localService: true }]);
+  await toLobby(page, errors);
+  await toLeague(page);
+  const headline = await page.locator('.gz-head').innerText();
+  const button = page.locator('.gazette [data-listen]');
+  await button.click();
+  await expect(button).toHaveAttribute('aria-pressed', 'false'); // it got to the end
+  const lines = await said(page);
+  const all = lines.map((l) => l.text).join(' ');
+  expect(all).toContain('The Goal Rush Gazette');
+  expect(all).toContain(headline.replace(/[^\p{L} ]/gu, '').trim().split(' ')[0]);
+  expect(all).toContain('versus');
+  expect(all).not.toMatch(/Listen|Stop|\p{Extended_Pictographic}/u);
+  expect(new Set(lines.map((l) => l.voice))).toEqual(new Set(['en-US']));
+  await expect(page.locator('.is-read')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('reading stops on a second tap, and when the player leaves the screen', async ({ page }) => {
+  const errors: string[] = [];
+  await fakeVoices(page, [{ lang: 'en-GB', localService: true }], true);
+  await toLobby(page, errors);
+  await toLeague(page);
+  const button = page.locator('.gazette [data-listen]');
+  await button.click();
+  await expect(button).toContainText('Stop');
+  await expect(page.locator('.is-read')).toHaveCount(1);
+  await button.click();
+  await expect(button).toContainText('Listen');
+  await expect(page.locator('.is-read')).toHaveCount(0);
+  await button.click();
+  await page.locator('[data-back]').first().click();
+  await page.locator('[data-nav="league"]').first().click();
+  await expect(button).toContainText('Listen');
+  // A pop-up closed part-way stops too.
+  await page.locator('.league-table .t-link').first().click();
+  const inPop = page.locator('.pop [data-listen]');
+  await inPop.click();
+  await expect(inPop).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(inPop).toHaveAttribute('aria-pressed', 'false');
+  expect(errors).toEqual([]);
+});
+
+test('with only online voices there are no Listen buttons', async ({ page }) => {
+  const errors: string[] = [];
+  await fakeVoices(page, [{ lang: 'en-GB', localService: false }]);
+  await toLobby(page, errors);
+  await toLeague(page);
+  await expect(page.locator('.gazette [data-listen]')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
 test('a cup run survives leaving the cup screen', async ({ page }) => {
   const errors: string[] = [];
   await toLobby(page, errors);

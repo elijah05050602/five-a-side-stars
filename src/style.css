@@ -1174,3 +1174,22 @@ kbd { font-family: var(--font); font-weight: 700; font-size: 12px; background: v
 .daily-note p { margin: 0; }
 .daily-note .daily-far { margin-left: 6px; }
 .album-part { text-align: center; margin: 18px 0 0; color: var(--white); text-shadow: 0 3px 0 var(--navy); }
+
+/* ---------- "Listen" buttons (src/ui/readAloud.ts) ---------- */
+/* Hidden until the device turns out to have a voice to read with. */
+.listen-btn { display: none; }
+.can-listen .listen-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; float: right; margin: 0 0 6px 10px;
+  min-height: 44px; min-width: 104px; padding: 4px 14px; font: 700 15px var(--font); text-transform: none; letter-spacing: 0; white-space: nowrap;
+  color: var(--navy); background: #e3f0ff; border: 2.5px solid var(--navy); border-radius: 999px; box-shadow: 0 3px 0 var(--navy); cursor: pointer;
+}
+.can-listen .listen-btn:active { transform: translateY(3px); box-shadow: none; }
+.can-listen .listen-btn[aria-pressed='true'] { background: var(--yellow); }
+.results-card > .listen-btn { align-self: flex-end; margin: 0; }
+.can-listen .gazette-mast { flex-wrap: wrap; align-items: center; }
+.gazette-mast .listen-btn { margin: 0 0 0 auto; }
+/* Beside the headline rather than above it, where there is room. */
+@media (min-width: 641px) { .results-card > .listen-btn { margin-bottom: -58px; } }
+/* The line being read, so a child can follow along. */
+.is-read { background: #ffe98a; border-radius: 8px; box-shadow: 0 0 0 4px #ffe98a; }
+@media print { .can-listen .listen-btn { display: none; } }
