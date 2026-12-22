@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cupInProgress, deleteTeam, exportSave, getCareer, getLeague, setCareer, getSettings, getTeam, getTeams, getTournament, hasBackup, importSave, reloadSave, resetAll, restoreBackup, saveTeam, setLeague, setTournament, updateSettings } from '../data/storage';
+import { cupInProgress, deleteTeam, exportSave, getCareer, getLeague, setCareer, getSettings, onStarter, getTeam, getTeams, getTournament, hasBackup, importSave, reloadSave, resetAll, restoreBackup, saveTeam, setLeague, setTournament, updateSettings } from '../data/storage';
 import { getProgress } from '../data/progress';
 import { createLeague } from '../game/league';
 import { createCareer, freshSeasonStats, startTrialDay } from '../game/career';
@@ -387,6 +387,26 @@ describe('the cup and the motion setting live in the save', () => {
     updateSettings({ seasonCoop: true });
     reloadSave();
     expect(getSettings().seasonCoop).toBe(true);
+  });
+
+  it('keeps Starter for the season and a cup apart from quick matches, and an older save keeps what it had everywhere', () => {
+    const cup = createTournament(getTeams()[0], 'normal', 60) as Partial<ReturnType<typeof createTournament>>;
+    delete cup.help;
+    localStorage.setItem(KEY, JSON.stringify({ teams: getTeams(), settings: { beginnerHelp: true }, tournament: cup }));
+    reloadSave();
+    expect(getSettings().seasonHelp).toBe(true);
+    const tournament = getTournament()!;
+    expect(tournament.help).toBe(true);
+    // One tap on "Rematch on Just Right" after a quick match.
+    updateSettings({ beginnerHelp: false });
+    reloadSave();
+    expect(onStarter({})).toBe(false);
+    expect(onStarter({ career: true })).toBe(true);
+    expect(onStarter({ league: true })).toBe(true);
+    expect(onStarter({ tournament })).toBe(true);
+    updateSettings({ seasonHelp: false });
+    reloadSave();
+    expect(onStarter({ career: true })).toBe(false);
   });
 
   it('turns the old reduce-motion switch into a motion choice', () => {

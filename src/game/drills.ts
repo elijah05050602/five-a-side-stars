@@ -87,6 +87,8 @@ export class Drill {
   streak = 0;
   private lastX = 0;
   private loose = 0;
+  /** Goalkeeping: shots since you last moved. A save counts if you moved for this shot or the one before. */
+  private still = 2;
   private timer = 0;
   private shots = 0;
   private shooter: SimPlayer | null = null;
@@ -247,6 +249,7 @@ export class Drill {
     const sim = this.sim, b = sim.ball;
     const own = sim.ownGoalX(0);
     const push = input?.moveZ ?? 0;
+    if (Math.abs(push) > 0.3) this.still = 0;
     sim.steer(p, { x: 0, z: push * sim.stats.speed * p.speedMul }, 26);
     p.pos.x = own + 0.4;
     const post = sim.goalWidth / 2 + 0.1;
@@ -269,10 +272,12 @@ export class Drill {
       return;
     }
     if (b.inGoal) this.miss("It's in! Next one!");
+    else if (this.still > 1 && (b.owner === keeper || b.lastTouch === keeper)) this.say('Lucky! Move to make saves!');
     else if (b.owner === keeper) { this.streak++; this.score(2, this.streak >= 3 ? `${this.streak} in a row!` : 'What a catch!'); }
     else if (b.lastTouch === keeper) { this.streak++; this.score(1, this.streak >= 3 ? `${this.streak} in a row!` : 'Great save!'); }
     else if (this.timer > 2.5 || b.vel.x > 0 || Math.hypot(b.vel.x, b.vel.z) < 0.5) this.say('Missed! Lucky!');
     else return;
+    this.still++;
     this.marker = null;
     this.stage = 'rest';
     this.timer = 0;

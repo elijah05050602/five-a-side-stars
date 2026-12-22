@@ -35,6 +35,8 @@ npm run typecheck && npm run lint && npm test && npm run build && npm run e2e
 - `src/game/league.ts`, `tournament.ts` and `career.ts`: the saved modes. `careerWorld.ts` is the career's 30 clubs: tiers, play-offs, the rival, and the other tiers worked out at once from club strength. `careerCup.ts` is the yearly cup. `seasonAwards.ts` picks the league's end-of-season awards from the season's tally. `hallOfFame.ts` is the scrapbook and the Hall of Fame summaries; a career ends through `retireCareer()` in `storage.ts`, which keeps it in the Hall.
 - `src/game/savedMatch.ts`: carrying on a match after a closed tab. The sim's `snapshot()` and `restore()` hold the match, `main.ts` saves it under its own localStorage key, and it is dropped if its cup, league or career has moved on.
 - `src/game/fairLevel.ts`: the Just Right level (how a result moves it), rematches and the offer of a better level after a one-sided match. `finishMatch()` saves the new level; it applies to quick matches only.
+- Starter is `assist` in the sim. Ask `onStarter(options)` in `storage.ts` whether a match has it: the league and career use `seasonHelp`, a cup its own `help`, and everything else `beginnerHelp`.
+- Two players on one team: when nobody touches one set of controls, `away()` in `sim.ts` lets the computer play for them.
 - `src/ui/screens.ts` routes between screens. Each screen is `src/ui/screens/<name>.ts`, with
   shared helpers in `screens/shared.ts`. The console bar and dock are in `src/ui/shell.ts`, and
   the in-match overlay is in `src/ui/hud.ts`.

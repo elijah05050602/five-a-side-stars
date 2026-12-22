@@ -75,6 +75,15 @@ describe('training games', () => {
     expect(bot).toBeGreaterThan(still * 1.4);
   });
 
+  it('gives a keeper nobody is moving no points for the shots that hit them', () => {
+    for (const difficulty of ['easy', 'normal'] as const) {
+      const sim = start('keeper', { difficulty, halfSeconds: 180 });
+      const lucky = play(sim, idle).filter((e) => e.text?.startsWith('Lucky'));
+      expect(lucky.length).toBeGreaterThan(0);
+      expect(sim.trainingPoints).toBe(0);
+    }
+  });
+
   it('puts the right players on the pitch', () => {
     const count = (s: MatchSim) => [s.teamOf(0).length, s.teamOf(1).length];
     expect(count(start('shooting'))).toEqual([5, 1]);

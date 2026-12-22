@@ -167,6 +167,8 @@ export class MatchScene {
   private readonly coach: TutorialCoach | null = null;
   private readonly marker = new THREE.Group();
   /** The cones and star of a training game. */
+  /** The passing game's fixed view of the whole square of team-mates (see fitSquare). */
+  private squareView: { target: THREE.Vector3; close: number } | null = null;
   private readonly drillProps: DrillProps | null = null;
   private readonly gfx: GraphicsProfile;
   /** The streak behind a rocket of a shot and the dust and grass puffs; none of it when motion is calm. */
@@ -596,10 +598,49 @@ export class MatchScene {
     const side = so ? so.taking : (this.sim.config.humanSide ?? 0);
     this.upDir = side === 0 ? 1 : -1;
     this.upfield = this.camera.aspect < 0.9 && getControls().camera.portrait === 'upfield';
+    this.fitSquare();
     if (wasUp !== this.upfield || wasDir !== this.upDir) {
       // Cut rather than swoop across the pitch.
       this.camPos.copy(this.cameraGoal(this.camTarget));
       this.camLook.set(this.camTarget.x, 0.5, this.camTarget.z);
+    }
+  }
+
+  /**
+   * The passing game: a camera spot that shows all four team-mates (and the star over them) at once, clear of the
+   * edges, the scoreboard and the touch buttons. Tries the usual view first, then further back and shifted.
+   */
+  private fitSquare(): void {
+    this.squareView = null;
+    if (this.sim.drill?.id !== 'passing') return;
+    const canvas = this.renderer.domElement.getBoundingClientRect();
+    if (!canvas.width || !canvas.height) return;
+    const boxes = [...document.querySelectorAll('.hud .joystick, .hud .abtn, .hud .scoreboard, .hud .hud-pause')]
+      .map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0);
+    const scale = this.sim.stats.scale;
+    const cam = this.camera.clone();
+    const at = new THREE.Vector3(), spot = new THREE.Vector3();
+    const hidden = (x: number, y: number, z: number): boolean => {
+      at.set(x, y, z).project(cam);
+      const px = canvas.left + (at.x * 0.5 + 0.5) * canvas.width, py = canvas.top + (0.5 - at.y * 0.5) * canvas.height;
+      const gap = 14;
+      return px < canvas.left + gap || px > canvas.right - gap || py < canvas.top + gap || py > canvas.bottom - gap
+        || boxes.some((r) => px > r.left - gap && px < r.right + gap && py > r.top - gap && py < r.bottom + gap);
+    };
+    let best = Infinity;
+    for (let close = 1; close < 2.05; close += 0.1) {
+      for (let i = -4; i <= 4; i++) {
+        for (let j = -4; j <= 4; j++) {
+          spot.set((i / 4) * this.sim.length * 0.3, 0, (j / 4) * this.sim.width * 0.3);
+          cam.position.copy(this.cameraGoal(spot, close));
+          cam.lookAt(spot.x, 0.5, spot.z);
+          cam.updateMatrixWorld();
+          let bad = 0;
+          for (const p of this.sim.teamOf(0)) for (const y of [0, 0.9 * scale, 1.75 * scale + 1.2]) if (hidden(p.home.x, y, p.home.z)) bad++;
+          const cost = bad * 10 + (close - 1) * 4 + (Math.abs(i) + Math.abs(j)) * 0.15;
+          if (cost < best) { best = cost; this.squareView = { target: spot.clone(), close }; }
+        }
+      }
     }
   }
 
@@ -849,10 +890,9 @@ export class MatchScene {
         ? new THREE.Vector3(b.pos.x * 0.6 + c1.pos.x * 0.2 + c2.pos.x * 0.2, 0, b.pos.z * 0.6 + c1.pos.z * 0.2 + c2.pos.z * 0.2)
         : new THREE.Vector3(b.pos.x * 0.65 + c1.pos.x * 0.35, 0, b.pos.z * 0.65 + c1.pos.z * 0.35))
       : new THREE.Vector3(b.pos.x, 0, b.pos.z);
-    // Keep where to go next on screen too: the next gate, or the whole square of team-mates.
+    // Keep the next gate on screen too. (The passing game has a view of its own, below.)
     const drill = this.sim.drill;
-    if (drill?.id === 'passing') focus.multiplyScalar(0.25);
-    else if (drill?.id === 'dribble' && drill.marker) focus.lerp(new THREE.Vector3(drill.marker.x, 0, drill.marker.z), 0.35);
+    if (drill?.id === 'dribble' && drill.marker) focus.lerp(new THREE.Vector3(drill.marker.x, 0, drill.marker.z), 0.35);
     // Set pieces happen out by the lines, so let the camera follow further out for them.
     const wide = this.sim.phase === 'setpiece' ? 1.25 : 1;
     if (!hero) {
@@ -869,6 +909,7 @@ export class MatchScene {
         }
       }
     }
+    if (this.squareView) focus.copy(this.squareView.target);
     this.camTarget.lerp(focus, 1 - Math.pow(0.02, dt));
     // After a goal in a match the camera follows the scorer's celebration (after the replay, which
     // plays from 1.1s), then swings round to the scoring team's fans going wild, then back for kick-off.
@@ -881,7 +922,7 @@ export class MatchScene {
       if (!this.celebrated) { this.celebrated = true; this.sfx.play('celebrate'); }
     } else if (this.sim.phase !== 'goal') this.celebrated = false;
     const k = 1 - Math.pow(crowdShot ? 0.01 : 0.02, dt);
-    this.camPos.lerp(crowdShot ? crowdShot.pos : this.cameraGoal(this.camTarget, hero ? 0.55 : 1), k);
+    this.camPos.lerp(crowdShot ? crowdShot.pos : this.cameraGoal(this.camTarget, hero ? 0.55 : this.squareView?.close ?? 1), k);
     this.camLook.lerp(crowdShot ? crowdShot.look : new THREE.Vector3(this.camTarget.x, 0.5, this.camTarget.z), k);
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);

@@ -377,10 +377,12 @@ input[type='checkbox']:checked { background-color: var(--yellow); background-ima
 }
 
 /* Commentary ticker and instant replay */
-.hud-comm { position: absolute; left: 50%; bottom: 18px; transform: translate(-50%, 30px); opacity: 0; transition: transform .3s cubic-bezier(.2,1.4,.4,1), opacity .3s; display: flex; align-items: center; gap: 8px; max-width: min(92vw, 640px); background: rgba(27,42,65,.82); color: #fff; font-weight: 700; font-size: 18px; padding: 8px 16px; border-radius: 999px; border: 2px solid rgba(255,255,255,.35); pointer-events: none; text-align: center; }
+.hud-comm { position: absolute; left: 50%; bottom: 18px; transform: translate(-50%, 30px); opacity: 0; transition: transform .3s cubic-bezier(.2,1.4,.4,1), opacity .3s; display: flex; align-items: center; gap: 8px; width: max-content; max-width: min(92vw, 640px); background: rgba(27,42,65,.82); color: #fff; font-weight: 700; font-size: 18px; padding: 8px 16px; border-radius: 999px; border: 2px solid rgba(255,255,255,.35); pointer-events: none; text-align: center; }
 .hud-comm.show { opacity: 1; transform: translate(-50%, 0); }
 .hud-comm-mic { font-size: 20px; }
-@media (pointer: coarse) { .hud-comm { bottom: auto; top: 112px; font-size: 15px; } }
+/* On a phone both the tip and the commentary go under the scoreboard: the tip first, then the bubble below it (--tip-h is the tip's height, from hud.ts). */
+.hud { --msg-top: 112px; }
+@media (pointer: coarse) { .hud-comm { bottom: auto; top: calc(var(--msg-top) + var(--tip-h, 0px)); font-size: 15px; } }
 .replay-frame { position: absolute; inset: 0; overflow: hidden; pointer-events: auto; cursor: pointer; touch-action: none; --rf-bar: 12vh; }
 .replay-frame.is-out { pointer-events: none; }
 @media (orientation: portrait) { .replay-frame { --rf-bar: 8vh; } }
@@ -503,7 +505,8 @@ input[type='checkbox']:checked { background-color: var(--yellow); background-ima
 .mode-blurb { max-width: 640px; margin: 0 auto 14px; text-align: center; color: var(--navy); opacity: .85; font-size: 1.05rem; }
 .vs-solo { justify-content: center; }
 .hud-training .hud-tip:not(:empty) { padding: 8px 16px; border-radius: 14px; background: rgba(13,28,45,.72); }
-.hud-training .hud-tip { top: 84px; width: max-content; max-width: min(90vw, 560px); }
+.hud.hud-training { --msg-top: 84px; }
+.hud-training .hud-tip { top: var(--msg-top); width: max-content; max-width: min(90vw, 560px); }
 .vs-solo > .vs-card:only-child { grid-column: 1 / -1; justify-self: center; width: min(100%, 480px); }
 .drill-pick { max-width: 640px; margin: 0 auto 14px; text-align: center; }
 .drill-pick .pills { justify-content: center; }
@@ -523,7 +526,8 @@ input[type='checkbox']:checked { background-color: var(--yellow); background-ima
 .results .pen-todo { border-color: #94a3b8; }
 .results .pen { width: 28px; height: 28px; font-size: 1rem; }
 .results .pens { margin: 6px 0 12px; }
-.hud-tip { position: absolute; top: 140px; left: 50%; transform: translateX(-50%); color: #fff; font-weight: 700; text-shadow: 0 2px 6px rgba(0,0,0,.5); font-size: 1.1rem; pointer-events: none; text-align: center; max-width: 90vw; }
+.hud-tip { position: absolute; top: 140px; width: max-content; left: 50%; transform: translateX(-50%); color: #fff; font-weight: 700; text-shadow: 0 2px 6px rgba(0,0,0,.5); font-size: 1.1rem; pointer-events: none; text-align: center; max-width: 90vw; }
+@media (pointer: coarse) { .hud-tip { top: var(--msg-top); } }
 .sb-points small { font-size: .7rem; margin-left: 4px; opacity: .8; }
 .training-score { display: flex; align-items: baseline; justify-content: center; gap: 10px; }
 .new-stickers { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin: 10px 0; }
@@ -952,8 +956,9 @@ kbd { font-family: var(--font); font-weight: 700; font-size: 12px; background: v
   .bar { width: 120px; padding: 2px 8px; }
   .bar-label { font-size: 11px; width: 40px; }
   .bar-track { height: 8px; }
-  .hud-comm { top: 64px; font-size: 14px; padding: 5px 12px; }
-  .hud-tip { top: 70px; font-size: 0.95rem; }
+  .hud { --msg-top: 64px; }
+  .hud-comm { bottom: auto; top: calc(var(--msg-top) + var(--tip-h, 0px)); font-size: 14px; padding: 5px 12px; }
+  .hud-tip { top: var(--msg-top); font-size: 0.95rem; }
   .goal-sub { font-size: 18px; }
   .save-text { font-size: 24px; }
   .overlay { overflow-y: auto; align-items: flex-start; padding: 10px 0; }
@@ -980,8 +985,9 @@ kbd { font-family: var(--font); font-weight: 700; font-size: 12px; background: v
   .bar { width: 116px; padding: 2px 8px; }
   .bar-label { font-size: 11px; width: 40px; }
   .bar-track { height: 8px; }
-  .hud-comm { top: 104px; font-size: 14px; }
-  .hud-tip { top: 136px; font-size: 1rem; }
+  .hud { --msg-top: 104px; }
+  .hud-comm { bottom: auto; top: calc(var(--msg-top) + var(--tip-h, 0px)); font-size: 14px; }
+  .hud-tip { top: var(--msg-top); font-size: 1rem; }
   .goal-sub { font-size: 18px; }
   .save-text { font-size: 22px; }
   .overlay-card h2 { font-size: 30px; }

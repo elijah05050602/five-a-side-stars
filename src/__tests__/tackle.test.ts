@@ -77,6 +77,22 @@ describe('the Tackle button', () => {
     throw new Error('never won the ball');
   });
 
+  it('held on the way to a loose ball, powers up a shot as soon as you have it', () => {
+    const { sim, you, them } = duel(3);
+    sim.step(1 / 60, IDLE_INPUT); // they had it last...
+    them.pos = { x: 9, z: 6 };
+    sim.ball.owner = null; // ...and now nobody does
+    sim.ball.pos = { x: 0, z: 0 };
+    sim.ball.vel = { x: 0, z: 0 };
+    expect(sim.defending(0)).toBe(true);
+    const held: InputState = { ...IDLE_INPUT, moveX: 1, shootHeld: true };
+    sim.step(1 / 60, { ...held, shoot: true });
+    for (let i = 0; i < 180 && sim.ball.owner !== you; i++) sim.step(1 / 60, held);
+    expect(sim.ball.owner).toBe(you);
+    for (let i = 0; i < 6; i++) sim.step(1 / 60, held);
+    expect(you.charge).toBeGreaterThan(0);
+  });
+
   it("cannot take the ball out of the keeper's hands", () => {
     const { sim, you } = duel(1.2);
     const keeper = sim.teamOf(1).find((p) => p.isKeeper)!;

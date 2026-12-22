@@ -1,3 +1,4 @@
+import type { StartOptions } from '../ui/screens';
 import { SEASON_AWARD_IDS, type SeasonAward, type SeasonAwardId } from '../game/seasonAwards';
 import { SIGNATURE_IDS, type SignatureId } from '../game/supers';
 import { awayKitFor, makeBadge, makeKit, makePlayer, shortCode, starterTeams, uid } from './defaults';
@@ -40,8 +41,10 @@ interface Settings {
   reduceMotion: boolean;
   motion: MotionChoice;
   halfLengthSeconds: number; difficulty: 'easy' | 'normal' | 'hard'; tutorialDone: boolean; graphics: GraphicsQuality;
-  /** Beginner help in every match: a gentler computer team and help aiming shots. */
+  /** Starter, for what is set up in Match Setup: a gentler computer team and help aiming shots. */
   beginnerHelp: boolean;
+  /** Starter in the league and the career, chosen on their own screens so that a quick match never changes it. */
+  seasonHelp: boolean;
   /** Quick matches use Just Right: a computer team that follows how the player gets on, at `fairLevel` (0 to 1, see fairLevel.ts). */
   fair: boolean;
   fairLevel: number;
@@ -69,7 +72,7 @@ let cache: SaveFile | null = null;
 const devicePrefersLess = (): boolean => typeof window !== 'undefined' && 'matchMedia' in window && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function freshSettings(): Settings {
-  return { sound: true, music: true, commentary: true, musicVolume: 0.7, voiceVolume: 1, sfxVolume: 1, reduceMotion: devicePrefersLess(), motion: 'auto', halfLengthSeconds: 120, difficulty: 'normal', tutorialDone: false, graphics: 'auto', beginnerHelp: false, fair: true, fairLevel: FAIR_START, seasonCoop: false, supers: 'full' };
+  return { sound: true, music: true, commentary: true, musicVolume: 0.7, voiceVolume: 1, sfxVolume: 1, reduceMotion: devicePrefersLess(), motion: 'auto', halfLengthSeconds: 120, difficulty: 'normal', tutorialDone: false, graphics: 'auto', beginnerHelp: false, seasonHelp: false, fair: true, fairLevel: FAIR_START, seasonCoop: false, supers: 'full' };
 }
 
 function fresh(): SaveFile {
@@ -125,6 +128,8 @@ function readSave(raw: string): { save: SaveFile; repaired: boolean } {
   const career = readOptional(parsed.career, isCareer);
   if (career && career !== 'broken') { mendStar(career, teams); mendWorld(career, teams); mendGoals(career, teams); mendScrapbook(career); mendOffers(career); mendCup(career); mendAwards(career); }
   const tournament = readOptional(parsed.tournament, isTournament);
+  // A cup from before it kept its own level: carry on with the one it was being played at.
+  if (tournament && tournament !== 'broken' && typeof tournament.help !== 'boolean') tournament.help = settings.beginnerHelp;
   if ([league, career, tournament].some((x) => x === 'broken')) repaired = true;
   const hall = readHall(parsed.hall);
   if (hall.dropped) repaired = true;
@@ -235,6 +240,8 @@ function readSettings(s: Partial<Settings> | undefined): Settings {
     // Saves from before the tutorial existed belong to players who already know the controls.
     tutorialDone: bool(o.tutorialDone, true),
     beginnerHelp: bool(o.beginnerHelp, false),
+    // Before this had its own setting, one Starter switch covered every match.
+    seasonHelp: bool(o.seasonHelp, bool(o.beginnerHelp, false)),
     // Saves from before Just Right keep the difficulty they were playing.
     fair: bool(o.fair, false),
     fairLevel: vol(o.fairLevel, d.fairLevel),
@@ -635,6 +642,12 @@ export function deleteTeam(id: string): void {
 
 export function getSettings(): SaveFile['settings'] {
   return loadSave().settings;
+}
+
+/** Whether a match is played on Starter: the league and career, a cup and everything else each keep their own choice. */
+export function onStarter(o: Pick<StartOptions, 'league' | 'career' | 'tournament'>): boolean {
+  const s = getSettings();
+  return o.league || o.career ? s.seasonHelp : o.tournament?.help ?? s.beginnerHelp;
 }
 
 export function updateSettings(patch: Partial<Omit<Settings, 'reduceMotion'>>): void {

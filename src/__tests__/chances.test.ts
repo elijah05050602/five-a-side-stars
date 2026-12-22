@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SimConfig } from '../game/sim';
 import { IDLE_INPUT } from '../game/sim';
+import { tierInfo } from '../game/league';
 import { cpuMatch } from './helpers';
 import { seedRandom } from './setup';
 
@@ -38,7 +39,9 @@ describe('picking chances', () => {
     expect(shooting({ cpuLevel: 0.45 }).far).toBeGreaterThan(0.2);
   });
 
-  it('the top league is as clever as Hard', () => {
-    expect(shooting({ cpuLevel: 1.05 }).far).toBeLessThan(0.1);
+  it('the top league picks its chances better than the one below, but shoots on sight more than Hard', () => {
+    const top = shooting({ cpuLevel: tierInfo(1).level }, 12).far;
+    expect(top).toBeLessThan(shooting({ cpuLevel: tierInfo(2).level }, 12).far);
+    expect(top).toBeGreaterThan(shooting({ difficulty: 'hard' }, 12).far);
   });
 });
